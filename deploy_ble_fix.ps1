@@ -134,9 +134,9 @@ try {
     
     Write-Title "NEXT STEPS"
     Write-Host "1. Launch Buddy Companion app on Samsung S22" -ForegroundColor $colors.Info
-    Write-Host "2. Press 'Scan'" -ForegroundColor $colors.Info
+    Write-Host "2. Press Scan" -ForegroundColor $colors.Info
     Write-Host "3. Wait up to 20 seconds" -ForegroundColor $colors.Info
-    Write-Host "4. Device 'Pocketbot' should appear in the list" -ForegroundColor $colors.Info
+    Write-Host "4. Device Pocketbot should appear in the list" -ForegroundColor $colors.Info
     Write-Host ""
     
 } catch {

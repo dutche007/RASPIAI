@@ -1,0 +1,122 @@
+# 🎯 POCKETBOT BLE DISCOVERY - ACTION CARD
+
+**Current Issue**: App can't find Pocketbot BLE device  
+**Status**: Root cause unknown → Diagnostic toolkit ready  
+**Next Step**: Follow the 5-terminal diagnostic (10 min)
+
+---
+
+## 🚀 START HERE
+
+| Action | Link |
+|--------|------|
+| **I want to start RIGHT NOW** | [NEXT_ACTION_QUICK_START.md](C:/RAS%20AI%20V4/NEXT_ACTION_QUICK_START.md) |
+| **I want step-by-step guidance** | [EXECUTE_NOW_BLE_VERIFY.md](C:/RAS%20AI%20V4/EXECUTE_NOW_BLE_VERIFY.md) |
+| **I want full background first** | [START_HERE_BLE_DIAGNOSTIC.md](C:/RAS%20AI%20V4/START_HERE_BLE_DIAGNOSTIC.md) |
+
+---
+
+## 💡 THE PROBLEM IN 30 SECONDS
+
+Your app uses a **strict UUID filter**:
+```kotlin
+scanFilter = ScanFilter.Builder()
+    .setServiceUuid(POCKETBOT_SERVICE_UUID)  // ← UUID = 0000B000-...
+    .build()
+```
+
+**What this means**:
+- Device name alone isn't enough
+- Pi MUST advertise the specific service UUID
+- If UUID missing → app won't see it
+
+**Most likely issue** (60%):
+- Pi sends: "Pocketbot" ✅ + UUID ❌
+- App needs: "Pocketbot" ✅ + UUID ✅
+- Result: App rejects the device
+
+---
+
+## 🛠️ THE 5-TERMINAL DIAGNOSTIC
+
+**What to do**:
+
+```
+Terminal 1: hcidump -i hci0 -R          (Packet capture)
+Terminal 2: bluetoothctl scan on         (Device name check)
+Terminal 3: bluetoothctl info B8:...     (UUID check)
+Terminal 4: nRF Connect on S22           (Independent scanner)
+Terminal 5: Review BleManager.kt         (Code verification)
+```
+
+**What to look for**:
+
+| Check | Expected | Status |
+|-------|----------|--------|
+| Packets flowing? | YES | ☐ |
+| "Pocketbot" appears? | YES | ☐ |
+| UUID 0000b000 shown? | YES | ☐ |
+| nRF Connect finds it? | YES | ☐ |
+| Code filter matches? | YES | ☐ |
+
+---
+
+## ⚡ QUICK FIXES
+
+### If NO Packets
+```bash
+ssh bob@10.235.252.153
+/home/bob/start_ble_server.sh
+```
+
+### If No Device Name
+```bash
+ssh bob@10.235.252.153
+sudo hciconfig hci0 name Pocketbot
+/home/bob/start_ble_server.sh
+```
+
+### If No Service UUID
+```
+Edit: C:\RAS AI V4\pocketbot\gatt_server_simple.py
+Or: Use C:\RAS AI V4\pocketbot\ble_server.sh (has UUID built-in)
+```
+
+---
+
+## 📚 DOCUMENTATION
+
+| File | Purpose | Size |
+|------|---------|------|
+| [START_HERE_BLE_DIAGNOSTIC.md](C:/RAS%20AI%20V4/START_HERE_BLE_DIAGNOSTIC.md) | Master entry point | 8 KB |
+| [NEXT_ACTION_QUICK_START.md](C:/RAS%20AI%20V4/NEXT_ACTION_QUICK_START.md) | 3-step quick guide | 5 KB |
+| [EXECUTE_NOW_BLE_VERIFY.md](C:/RAS%20AI%20V4/EXECUTE_NOW_BLE_VERIFY.md) | Full procedure | 9 KB |
+| [DIAGNOSTIC_BLE_ADVERTISEMENT.md](C:/RAS%20AI%20V4/DIAGNOSTIC_BLE_ADVERTISEMENT.md) | Deep reference | 13 KB |
+| [CHECKPOINT_DIAGNOSTIC_READY.md](C:/RAS%20AI%20V4/CHECKPOINT_DIAGNOSTIC_READY.md) | Status check | 9 KB |
+
+---
+
+## ⏱️ TIME ESTIMATE
+
+- Read guide: 5 min
+- Set up terminals: 5 min
+- Run tests: 10 min
+- Identify issue: 2 min
+- Apply fix: 5-15 min
+- **Total: 27-37 minutes**
+
+---
+
+## 🎯 SUCCESS
+
+When done, you'll know:
+✅ What's in the BLE advertisement  
+✅ Why app isn't finding it  
+✅ Exact fix needed  
+✅ How to prevent it next time
+
+---
+
+**Next Step**: Pick a file from "START HERE" and follow it.
+
+**Most popular**: [EXECUTE_NOW_BLE_VERIFY.md](C:/RAS%20AI%20V4/EXECUTE_NOW_BLE_VERIFY.md)
