@@ -269,6 +269,16 @@ class PocketbotBleServer:
         """Setup code that runs in the D-Bus main loop"""
         logger.info("Step 2: Finding Bluetooth adapter...")
         self.bus = dbus.SystemBus()
+        
+        # CRITICAL: Claim a D-Bus service name so BlueZ can discover our GATT application
+        logger.info("Step 2a: Claiming D-Bus service name 'org.pocketbot'...")
+        try:
+            self.bus.request_name('org.pocketbot', dbus.bus.NAME_FLAG_REPLACE_EXISTING)
+            logger.info("  Service name claimed: org.pocketbot")
+        except dbus.exceptions.DBusException as e:
+            logger.error(f"Failed to claim service name: {e}")
+            sys.exit(1)
+        
         bluez_obj = self.bus.get_object(BLUEZ_SERVICE_NAME, '/')
         om = dbus.Interface(bluez_obj, DBUS_OM_IFACE)
         
