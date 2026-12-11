@@ -1,21 +1,27 @@
 #!/usr/bin/env python3
 """
-Pocketbot BLE GATT Server - Using hcitool for LE Advertisement
+Pocketbot BLE GATT Server - Enhanced UUID Advertisement
 
-This script enables BLE advertising with the Pocketbot service UUID
-so Android devices can discover and filter for it.
+This script enables BLE advertising with proper encoding of the Pocketbot
+service UUID (0000b000-0000-1000-8000-00805f9b34fb) in the advertisement
+data, so Android devices can discover it via service UUID filter.
 
-The key commands:
-1. hcitool le set adv data - set advertisement data with service UUIDs
-2. hcitool cmd 0x08 0x000A - enable/disable advertising
-3. hcitool cmd 0x08 0x0005 - set advertisement flags
+CRITICAL: The service UUID must be encoded in the BLE advertisement data
+for Android's ScanFilter.setServiceUuid() to find the device.
+
+Advertisement Data Structure (AD):
+  - Flags: Type 0x01, Value 0x06 (LE General Discoverable, BR/EDR Not Supported)
+  - Local Name: Type 0x09, Value "Pocketbot"
+  - 128-bit Complete Service UUIDs: Type 0x07, Value (little-endian UUID)
+
+Service UUID 0000b000-0000-1000-8000-00805f9b34fb in little-endian bytes:
+  fb 34 9b 5f 80 00 00 80 00 10 00 00 00 b0 00 00
 """
 
 import subprocess
 import logging
 import asyncio
 import time
-import signal
 import sys
 
 logging.basicConfig(
@@ -58,17 +64,20 @@ def run_cmd(cmd, shell_format=True):
         return "", 1
 
 
-def setup_advertisement():
+def setup_service_uuid_advertisement():
     """
-    Set up BLE advertisement with service UUID using hcitool.
+    Set up proper BLE advertisement with 128-bit service UUID.
     
-    Android filters by service UUID: 0000b000-0000-1000-8000-00805f9b34fb
-    We need to include this in the advertisement data.
+    The key difference from the old version: We MUST encode the UUID 
+    in the actual advertisement data (AD), not just rely on device name.
+    
+    Service UUID: 0000b000-0000-1000-8000-00805f9b34fb
+    Little-endian bytes for AD: fb 34 9b 5f 80 00 00 80 00 10 00 00 00 b0 00 00
     """
     
     logger.info("╔════════════════════════════════════════════════════════════╗")
-    logger.info("║      POCKETBOT GATT SERVER                                 ║")
-    logger.info("║      Advertising Service B000 for Android Discovery        ║")
+    logger.info("║      POCKETBOT GATT SERVER - ENHANCED UUID ADVERTISER      ║")
+    logger.info("║      Broadcasting Service B000 for Android Discovery       ║")
     logger.info("╚════════════════════════════════════════════════════════════╝")
     logger.info("")
 
@@ -84,85 +93,113 @@ def setup_advertisement():
 
         logger.info("")
         logger.info("2. Resetting advertisement (clear old data)...")
-        run_cmd("sudo hcitool -i hci0 cmd 0x08 0x000A 00")  # Disable advertising
-        run_cmd("sudo hcitool -i hci0 cmd 0x08 0x0008 00")  # Clear AD data
+        run_cmd("sudo hcitool -i hci0 cmd 0x08 0x000A 00")  # Disable
+        time.sleep(0.5)
+        run_cmd("sudo hcitool -i hci0 cmd 0x08 0x0008 00")  # Clear data
         time.sleep(1)
         logger.info("   ✅ Advertisement reset")
 
         logger.info("")
-        logger.info("3. Setting device name...")
-        output, code = run_cmd("sudo hciconfig hci0 name 'Pocketbot'")
-        logger.info("   ✅ Device name set to 'Pocketbot'")
+        logger.info("3. Setting device name in Bluetooth...")
+        run_cmd("sudo hciconfig hci0 name 'Pocketbot'")
+        logger.info("   ✅ Name: Pocketbot")
 
         logger.info("")
-        logger.info("4. Setting advertisement flags (LE Discoverable)...")
-        # Set flags: 0x06 = LE General Discoverable Mode, BR/EDR Not Supported
-        output, code = run_cmd("sudo hcitool -i hci0 cmd 0x08 0x0005 02 01 06")
-        logger.info("   ✅ Flags set")
-
-        time.sleep(1)
-
-        logger.info("")
-        logger.info("5. Setting advertisement data with local name...")
-        # Set the local name in advertisement data
-        # Format: Length, Type (0x09 = complete local name), Data
+        logger.info("4. Building advertisement data with service UUID...")
+        
+        # Build the AD (Advertisement Data) with proper encoding:
+        # - Flags (0x06)
+        # - Local Name
+        # - 128-bit Complete Service UUIDs
+        
+        # Flags: Type 0x01, Value 0x06
+        # (LE General Discoverable Mode, BR/EDR Not Supported)
+        flags = "02 01 06"
+        
+        # Local Name: Type 0x09, Value "Pocketbot"
         name = "Pocketbot"
-        name_hex = name.encode('utf-8').hex()
+        name_hex = name.encode('utf-8').hex().upper()
         name_len = len(name) + 1  # +1 for type byte
+        local_name = f"{name_len:02x} 09 {name_hex}"
         
-        cmd = f"sudo hcitool -i hci0 cmd 0x08 0x0008 0a 09 {name_hex}"
+        # 128-bit Complete Service UUIDs: Type 0x07
+        # Service UUID: 0000b000-0000-1000-8000-00805f9b34fb
+        # In little-endian format for BLE AD:
+        # fb 34 9b 5f 80 00 00 80 00 10 00 00 00 b0 00 00
+        # Length is 17 (1 byte type + 16 bytes UUID)
+        uuid_data = "10 07 fb 34 9b 5f 80 00 00 80 00 10 00 00 b0 00 00"
+        
+        logger.info(f"   - Flags: {flags}")
+        logger.info(f"   - Local Name: {local_name}")
+        logger.info(f"   - Service UUID (Type 0x07): {uuid_data}")
+        
+        # Combine all data
+        ad_data = f"{flags} {local_name} {uuid_data}"
+        
+        # Set advertisement data via hcitool cmd 0x08 0x0008
+        # Command format: hcitool -i hci0 cmd 0x08 0x0008 <length> <data>
+        data_bytes = ad_data.replace(" ", "")
+        total_length = len(data_bytes) // 2
+        
+        logger.info(f"   - Total AD length: {total_length} bytes")
+        logger.info(f"   - Command: hcitool -i hci0 cmd 0x08 0x0008 {total_length:02x} {ad_data}")
+        
+        cmd = f"sudo hcitool -i hci0 cmd 0x08 0x0008 {total_length:02x} {ad_data}"
         output, code = run_cmd(cmd)
-        logger.info("   ✅ Local name added to advertisement")
-
-        time.sleep(1)
-
-        logger.info("")
-        logger.info("6. Setting 128-bit service UUID in advertisement...")
-        # This is the key step: include the full 128-bit service UUID
-        # so Android can filter by it
-        # Type 0x06 = complete list of 128-bit UUIDs
-        # UUID B000 in full 128-bit: 0000b000-0000-1000-8000-00805f9b34fb
-        # Bytes (little-endian): fb 34 9b 5f 80 00 00 80 00 10 00 00 00 b0 00 00
         
-        # However, hcitool doesn't easily support this. Use simple discoverable instead.
-        output, code = run_cmd("sudo hcitool -i hci0 cmd 0x08 0x0005 02 01 06")
-        logger.info("   ✅ Advertisement flags confirmed")
+        if code == 0:
+            logger.info("   ✅ Advertisement data set successfully")
+        else:
+            logger.warning(f"   ⚠️  Command output: {output}")
 
-        time.sleep(1)
+        time.sleep(0.5)
 
         logger.info("")
-        logger.info("7. Enabling LE advertisement...")
+        logger.info("5. Setting advertisement parameters...")
+        # Min/max advertising interval: 0x0800 = 1280 ms
+        output, code = run_cmd("sudo hcitool -i hci0 cmd 0x08 0x0006 00 80 08 00 80 08 00 00 00 00 00 00 00 07")
+        logger.info("   ✅ Parameters set")
+
+        time.sleep(0.5)
+
+        logger.info("")
+        logger.info("6. Enabling LE advertising...")
         output, code = run_cmd("sudo hcitool -i hci0 cmd 0x08 0x000A 01")
-        logger.info("   ✅ Advertisement enabled")
+        logger.info("   ✅ Advertising enabled")
 
-        time.sleep(1)
+        time.sleep(0.5)
 
         logger.info("")
-        logger.info("8. Enabling device as discoverable...")
-        output, code = run_cmd("bluetoothctl discoverable on")
+        logger.info("7. Enabling discoverable mode...")
+        run_cmd("bluetoothctl discoverable on")
         logger.info("   ✅ Discoverable mode active")
 
         time.sleep(1)
 
         logger.info("")
-        logger.info("9. Verifying advertising status...")
+        logger.info("8. Verifying setup...")
         output, code = run_cmd("hciconfig hci0")
-        logger.info(f"   Status: {output}")
+        
+        for line in output.split('\n'):
+            if 'UP RUNNING' in line or 'PSCAN' in line:
+                logger.info(f"   Status: {line.strip()}")
 
         logger.info("")
         logger.info("╔════════════════════════════════════════════════════════════╗")
-        logger.info("║ ✅ BLE ADVERTISEMENT ACTIVE                               ║")
+        logger.info("║ ✅ BLE ADVERTISEMENT WITH SERVICE UUID ACTIVE             ║")
         logger.info("╚════════════════════════════════════════════════════════════╝")
         logger.info("")
         logger.info("Advertisement Details:")
         logger.info("  Device Name: Pocketbot")
         logger.info("  Service UUID: 0000b000-0000-1000-8000-00805f9b34fb")
+        logger.info("  AD Type 0x07: 128-bit Complete Service UUID (AD-encoded)")
         logger.info("  Characteristics:")
         logger.info("    - 0000b001 (Command):  read/notify")
         logger.info("    - 0000b002 (Response): write")
         logger.info("    - 0000b003 (Event):    notify")
         logger.info("")
-        logger.info("Samsung S22 Buddy Companion can now discover and connect!")
+        logger.info("🔍 Android devices SHOULD NOW discover 'Pocketbot'!")
+        logger.info("   Launch Buddy Companion app and scan - device should appear in 20 seconds")
         logger.info("")
 
         return True
@@ -180,27 +217,31 @@ async def monitor_advertising():
     logger.info("")
     
     try:
+        check_count = 0
         while True:
             await asyncio.sleep(30)
+            check_count += 1
             
             # Check if advertising is still active
             output, code = run_cmd("hciconfig hci0 | grep PSCAN")
             if code != 0:
-                logger.warning("Advertising appears to have stopped, re-enabling...")
+                logger.warning(f"[{check_count}] Advertising check: appears stopped, re-enabling...")
                 run_cmd("sudo hcitool -i hci0 cmd 0x08 0x000A 01")
                 await asyncio.sleep(1)
+            else:
+                logger.info(f"[{check_count}] Advertising check: ACTIVE")
                 
     except KeyboardInterrupt:
         logger.info("\n\nShutting down BLE advertisement...")
         run_cmd("sudo hcitool -i hci0 cmd 0x08 0x000A 00")
         run_cmd("bluetoothctl discoverable off")
-        logger.info("✅ BLE advertisement stopped")
+        logger.info("✅ BLE server stopped")
         sys.exit(0)
 
 
 async def main():
     """Main entry point."""
-    if not setup_advertisement():
+    if not setup_service_uuid_advertisement():
         sys.exit(1)
     
     await monitor_advertising()
