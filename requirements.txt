@@ -1,0 +1,5 @@
+# Pocketbot v4 dependencies (Phase 0)
+# Keep dependencies minimal; add per phase after compatibility checks.
+python-dotenv>=1.0.0
+google-genai>=1.0.0
+requests>=2.31.0

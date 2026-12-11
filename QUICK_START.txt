@@ -1,0 +1,310 @@
+╔════════════════════════════════════════════════════════════════════════════════╗
+║                     POCKETBOT V4 — QUICK START CARD                          ║
+╚════════════════════════════════════════════════════════════════════════════════╝
+
+PROJECT: Rebuild "Buddy" in-car voice assistant on Raspberry Pi Zero 2 W
+         using free-tier Gemini Live native audio
+
+CURRENT STATE: Phase 0–5 skeleton, ready for Phase 1 testing
+
+════════════════════════════════════════════════════════════════════════════════
+WHAT YOU NEED TO KNOW (60 SECONDS)
+════════════════════════════════════════════════════════════════════════════════
+
+✓ Free Gemini API tier only (no paid services, no fallback to paid)
+✓ 8-phase build plan (Phases 0–2 mostly done, 3–8 in progress)
+✓ Button → Speak → Buddy Responds → Continue Talking (10s timeout)
+✓ OLED display shows state, local memory stores facts, personality-driven
+✓ Raspberry Pi Zero 2 W with microphone, speaker, button, OLED
+
+════════════════════════════════════════════════════════════════════════════════
+DOCUMENTATION AVAILABLE
+════════════════════════════════════════════════════════════════════════════════
+
+START HERE (read in this order):
+
+1. COPILOT_ANALYSIS_SUMMARY.md ⭐
+   → Executive summary (5-10 min read)
+   → What's done, what needs testing, risks, next steps
+
+2. NEXT_ACTIONS.md
+   → Phase-by-phase action plan (20-30 min read)
+   → Hardware verification, testing, troubleshooting
+   → Success criteria for each phase
+
+3. ARCHITECTURE_OVERVIEW.md
+   → System design & data flows (20-25 min read)
+   → Diagrams, component interactions, state machine
+
+4. PROJECT_UNDERSTANDING.md
+   → Deep reference documentation (15-20 min read)
+   → Full structure, modules, configuration, security notes
+
+════════════════════════════════════════════════════════════════════════════════
+DEVELOPER SETUP (5 MINUTES)
+════════════════════════════════════════════════════════════════════════════════
+
+# Clone repository
+git clone https://github.com/dutche007/RASPIAI.git
+cd RASPIAI
+
+# Create virtual environment
+python3 -m venv venv
+source venv/bin/activate          # Linux/Mac
+# OR: venv\Scripts\activate        # Windows
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Configure
+cp .env.example .env
+# Edit .env to add GEMINI_API_KEY and verify model ID
+
+# Run current skeleton
+python main.py
+
+════════════════════════════════════════════════════════════════════════════════
+PHASE TESTING (DO THESE IN ORDER)
+════════════════════════════════════════════════════════════════════════════════
+
+Phase 1: Gemini Connection (1-2 hours) ← START HERE if you have API key
+─────────────────────────────────────
+  python phase1_test.py
+  ✓ Verifies Gemini API access & current model availability
+  ✓ No hardware needed
+
+Phase 2: Microphone → Gemini → Speaker (2-3 hours) ← SSH into Pi, run this
+──────────────────────────────────────────────────
+  python phase2_test.py
+  ✓ Tests full audio flow on hardware
+  ✓ Needs: microphone, speaker, arecord, Pi
+
+Phase 3: Follow-up Timeout (1-2 hours)
+──────────────────────────────
+  python phase3_test.py
+  ✓ Tests 10-second inactivity timeout
+  ✓ Multi-turn conversation logic
+
+Phase 4: OLED & Button (1-2 hours)
+──────────────────────
+  python phase4_test.py
+  ✓ Tests display state feedback & button interaction
+  ✓ Needs: OLED at I2C 0x3C, GPIO17 button
+
+Phase 5: Full Integration (2-3 hours) ← Most complex, most complete
+────────────────────────────
+  python phase5_test.py
+  ✓ Tests memory, persona, tools, voice config
+  ✓ Full conversation loop with all features
+
+════════════════════════════════════════════════════════════════════════════════
+WHAT'S ALREADY BUILT
+════════════════════════════════════════════════════════════════════════════════
+
+✅ Configuration system (config.py)
+   → Loads from .env, sensible defaults
+   → Environment variables: model ID, API key, timeouts, audio sample rates
+
+✅ Memory storage (pocketbot/memory.py)
+   → Local JSON storage in ~/.local/share/pocketbot-v4/
+   → Facts (user-approved only)
+   → Conversation history (opt-in, local only)
+   → Daily summaries (auto, keeps memory efficient)
+   → Atomic writes (no corruption risk)
+
+✅ Personality definition (pocketbot/persona.py)
+   → Buddy's character (dry-witted, helpful, calm tone)
+   → System instruction builder
+   → Fact relevance filtering (send 3-5 facts, not all)
+
+✅ Phase tests (phase1_test.py → phase5_test.py)
+   → Each test is standalone & passes/fails independently
+   → Can run on local machine or Pi as needed
+
+════════════════════════════════════════════════════════════════════════════════
+WHAT'S NOT YET DONE
+════════════════════════════════════════════════════════════════════════════════
+
+🔄 Main app integration
+   → Phase tests exist separately, not merged into main.py yet
+   → Needs state machine to coordinate all features
+
+🔄 Phases 6–8
+   → Phase 6: Tools (timers, weather)
+   → Phase 7: Quota reliability & session persistence
+   → Phase 8: Phone & Audi integration
+
+🔄 Production deployment
+   → No systemd service (auto-start on boot)
+   → No log rotation or monitoring
+
+════════════════════════════════════════════════════════════════════════════════
+IMMEDIATE NEXT STEP (CHOOSE ONE)
+════════════════════════════════════════════════════════════════════════════════
+
+A. If you have Gemini API key & network:
+   → Run: python phase1_test.py
+   → Verifies API access in 1-2 hours
+   → No hardware needed
+
+B. If you have Pi with microphone & speaker:
+   → SSH into Pi
+   → Run: python phase2_test.py
+   → Tests audio flow in 2-3 hours
+   → Requires Pi hardware verification first
+
+C. If you're reviewing/planning:
+   → Read: COPILOT_ANALYSIS_SUMMARY.md (5-10 min)
+   → Then: NEXT_ACTIONS.md (20-30 min)
+   → Then: Decide go/no-go for Phase 1
+
+════════════════════════════════════════════════════════════════════════════════
+HARDCODED CONSTRAINTS (DO NOT CHANGE)
+════════════════════════════════════════════════════════════════════════════════
+
+❌ FREE TIER ONLY
+   • No billing, no paid model fallback
+   • If quota exhausted, stop gracefully (don't switch to paid)
+
+❌ PRESERVE V3
+   • Do not modify ~/pocketbot (v3 reference implementation)
+   • Treat v3 as read-only reference only
+
+❌ PROTECT SECRETS
+   • API key stays in .env, never logged or committed
+   • Private audio never logged
+   • Use .gitignore: .env, *.log, data/
+
+❌ HARDWARE AS-IS
+   • Do not change Pi boot config without approval
+   • Do not modify I2S, GPIO, I2C, or OS packages without approval
+   • Button polarity is inverted (press → RELEASED state)
+
+════════════════════════════════════════════════════════════════════════════════
+KEY FILES
+════════════════════════════════════════════════════════════════════════════════
+
+main.py                    Entry point (Phase 0 skeleton)
+config.py                  Environment & configuration
+pocketbot/memory.py        Local JSON storage (facts, history, summaries)
+pocketbot/persona.py       Buddy personality & system instructions
+phase1_test.py..phase5_test.py  Phased tests (run to verify each phase)
+requirements.txt           Python dependencies
+.env.example               Template for secrets
+
+════════════════════════════════════════════════════════════════════════════════
+TROUBLESHOOTING QUICK LINKS
+════════════════════════════════════════════════════════════════════════════════
+
+"Phase 1 connection fails"
+  → See: NEXT_ACTIONS.md § 1 "If Phase 1 Fails"
+  → Check: GEMINI_API_KEY in .env, model ID, quota
+
+"Pi audio not working"
+  → See: NEXT_ACTIONS.md § 2 "Verify Raspberry Pi Hardware"
+  → Run: arecord -l, i2cdetect -y 1, check GPIO17
+
+"Button not detected"
+  → Check: inverted polarity (not button.is_pressed with pull_up=True)
+  → See: NEXT_ACTIONS.md § 5 "If Phase 4 Fails"
+
+"OLED display not working"
+  → Run: i2cdetect -y 1 (expect device at 0x3C)
+  → Check: I2C address, permissions, /dev/i2c-1 device
+
+════════════════════════════════════════════════════════════════════════════════
+QUICK REFERENCE: ENVIRONMENT VARIABLES (.env)
+════════════════════════════════════════════════════════════════════════════════
+
+GEMINI_LIVE_MODEL=gemini-4-live          # Model ID (may need update)
+GEMINI_API_KEY=your-key-here             # Required; never commit
+
+INPUT_SAMPLE_RATE=16000                  # Microphone sample rate (Hz)
+OUTPUT_SAMPLE_RATE=24000                 # Speaker sample rate (Hz)
+FOLLOWUP_TIMEOUT_SECONDS=20              # Inactivity timeout before standby
+LOG_LEVEL=INFO                           # DEBUG, INFO, WARNING, ERROR
+
+MAX_HISTORY_ENTRIES=100                  # Conversation history limit
+MAX_FACTS=50                             # Memory facts limit
+MEMORY_RETENTION_DAYS=90                 # How long to keep old data
+
+════════════════════════════════════════════════════════════════════════════════
+QUICK COMMANDS (copy/paste ready)
+════════════════════════════════════════════════════════════════════════════════
+
+# Check Gemini connection
+python phase1_test.py
+
+# Check audio on Pi
+arecord -l                               # List capture devices
+i2cdetect -y 1                           # List I2C devices (expect 0x3C)
+pactl list short sinks                   # List playback devices
+
+# Debug Python environment
+python -c "import sys; print(sys.version)"
+python -c "from gpiozero import Button; print('GPIO OK')"
+python -c "import google.genai; print('Gemini OK')"
+
+# Check Pi boot config
+grep -E "dtoverlay|dtparam" /boot/firmware/config.txt | grep -E "i2s|i2c"
+
+# View current memory data
+cat ~/.local/share/pocketbot-v4/memory.json
+
+════════════════════════════════════════════════════════════════════════════════
+QUESTIONS? READ THIS ORDER:
+════════════════════════════════════════════════════════════════════════════════
+
+Q: What is this project?
+   → README.md (top of repository)
+
+Q: Why free tier only?
+   → POCKETBOT_V4_VS_CODE_HANDOVER.md § Hard constraints
+
+Q: What's the current state?
+   → COPILOT_ANALYSIS_SUMMARY.md § What's Working / What Needs Testing
+
+Q: How do I get started?
+   → This card (you're reading it!) + NEXT_ACTIONS.md § 1
+
+Q: How does the system work?
+   → ARCHITECTURE_OVERVIEW.md (diagrams & flows)
+
+Q: What about hardware setup?
+   → NEXT_ACTIONS.md § 2 (verify Pi before running tests)
+
+Q: I found a bug in the code, what do I do?
+   → Check: phase*_test.py (phase tests are reference implementations)
+   → Reference: ARCHITECTURE_OVERVIEW.md (understand intended behavior)
+   → Report: Include phase number, error message, .env model ID
+
+════════════════════════════════════════════════════════════════════════════════
+LEGEND
+════════════════════════════════════════════════════════════════════════════════
+
+✅ Done (code written, tested in isolation)
+🔄 Partially done (component written, not integrated into main)
+⏳ Planned (not yet implemented)
+🔍 Needs verification (code ready, requires hardware/API test)
+❌ Do not change (constraints, hard rules)
+⭐ Read this first
+🟢 Low risk
+🟡 Medium risk
+🔴 High risk (requires testing to mitigate)
+
+════════════════════════════════════════════════════════════════════════════════
+BOTTOM LINE
+════════════════════════════════════════════════════════════════════════════════
+
+You have a well-structured Python project with phases 0-5 mostly coded.
+Next step depends on your resources:
+
+• Have Gemini API key?        → Run phase1_test.py (1-2 hours)
+• Have Pi hardware?           → Run phase2_test.py on Pi (2-3 hours)
+• Just reviewing?             → Read COPILOT_ANALYSIS_SUMMARY.md (5 min)
+• Deep dive?                  → Read ARCHITECTURE_OVERVIEW.md (20 min)
+• Ready to build main app?    → Read NEXT_ACTIONS.md § 7 (integration plan)
+
+Questions? Check DOCUMENTATION_INDEX.md for full guide to all 6 documents.
+
+════════════════════════════════════════════════════════════════════════════════

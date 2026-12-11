@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+.env
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project data and logs (never commit secrets or runtime data)
+.env
+data/
+logs/
+*.json
+
+# IDE
+.vscode/
+.kilo/
+*.swp
+*.swo
+
+# Test artifacts
+phase5_test.zip

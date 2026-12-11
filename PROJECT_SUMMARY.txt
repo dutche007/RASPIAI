@@ -1,0 +1,160 @@
+================================================================================
+POCKETBOT V4 — QUICK SUMMARY
+================================================================================
+
+PROJECT: Clean rebuild of in-car Raspberry Pi voice assistant ("Buddy")
+         using free-tier Gemini Live native audio-to-audio
+
+REPOSITORY: dutche007/RASPIAI (c:\RAS AI V4)
+
+HARDWARE: Raspberry Pi Zero 2 W
+          - INMP441 I2S microphone
+          - MAX98357A I2S amplifier + speaker
+          - SSD1306 OLED display (I2C 0x3C)
+          - GPIO17 button (inverted polarity)
+          - Debian 13, Python 3.13
+
+CORE INTERACTION: Press button → speak → Buddy responds → continue talking (10s timeout)
+
+================================================================================
+CURRENT STATE
+================================================================================
+
+Phase 0–5 SKELETON with Phase 5 (memory/persona) locally implemented but NOT
+yet integrated into the main conversation loop.
+
+✅ DONE:
+   - config.py (environment variables, constants)
+   - pocketbot/memory.py (local JSON fact/history storage)
+   - pocketbot/persona.py (Buddy personality definition)
+   - phase1_test.py through phase5_test.py (phased tests for each stage)
+   - main.py entry point (Phase 0 skeleton—just prints status)
+
+🔄 NOT YET INTEGRATED:
+   - Memory, persona, tools into main conversation loop
+   - Phases 6 (tools), 7 (reliability), 8 (integrations) not yet coded
+   - main.py still just skeleton
+
+🔍 REQUIRES HARDWARE VERIFICATION:
+   - Current Gemini Live model ID availability
+   - Free-tier quotas
+   - Audio device names on Pi
+   - Button polarity, OLED address
+   - VAD (voice activity detection) performance in car
+
+================================================================================
+BUILD PHASES
+================================================================================
+
+Phase | Goal                                      | Status
+------|-------------------------------------------|----------
+  0   | Repository & environment safety          | ✅ Done
+  1   | Gemini Live connection (no mic)          | ✅ Test written
+  2   | Mic → Gemini → speaker                   | ✅ Test written
+  3   | Continuous follow-up (10s timeout)       | ✅ Test written
+  4   | OLED, button, wake word                  | ✅ Test written
+  5   | Personality & local memory               | ✅ Code done
+  6   | Tools (timers, weather, etc.)            | ⏳ Not yet
+  7   | Session & quota reliability              | ⏳ Not yet
+  8   | Phone & Audi integration                 | ⏳ Not yet
+
+================================================================================
+KEY FILES
+================================================================================
+
+main.py                     - Entry point (Phase 0 skeleton)
+config.py                   - Environment variable configuration
+pocketbot/memory.py         - Local JSON storage for facts & history
+pocketbot/persona.py        - Buddy personality & system instructions
+phase1_test.py..phase5_test.py - Phased test/demo scripts
+POCKETBOT_V4_VS_CODE_HANDOVER.md - Detailed phased build plan (23 KB)
+README.md                   - Quick start & 8-phase overview
+requirements.txt            - Python dependencies
+.env.example                - Template for API key (never commit .env)
+
+================================================================================
+NON-NEGOTIABLE CONSTRAINTS
+================================================================================
+
+✗ FREE GEMINI API TIER ONLY
+  - No billing, no paid model fallback
+  - If quota exhausted, stop gracefully (no automatic paid switch)
+
+✗ PRESERVE v3 UNTOUCHED
+  - Treat v3 as reference only; never modify, patch, or delete
+
+✗ NEVER EXPOSE SECRETS
+  - API keys stay in .env, never logged or committed
+  - Private audio never logged
+
+✗ HARDWARE AS-IS
+  - Do not change Pi boot config, I2S, GPIO, I2C without approval
+
+✗ COMPLETE, STAGED INSTRUCTIONS
+  - No large unreviewed change-sets
+  - Each phase has clear acceptance criteria
+
+================================================================================
+KEY DEPENDENCIES
+================================================================================
+
+Python:
+  - google-genai (Gemini API client, async, Live API)
+  - python-dotenv (environment variable loading)
+  - gpiozero (GPIO button)
+  - luma.oled.device.ssd1306 (OLED display)
+  - Pillow (image for OLED)
+
+System (do NOT modify without approval):
+  - arecord (ALSA audio capture)
+  - amixer (ALSA mixer)
+  - pactl (PulseAudio control)
+  - lgpio (OS-provided, not pip)
+
+================================================================================
+DEVELOPER SETUP
+================================================================================
+
+1. Clone repository:
+   git clone https://github.com/dutche007/RASPIAI.git
+   cd RASPIAI
+
+2. Create virtual environment:
+   python3 -m venv venv
+   source venv/bin/activate
+
+3. Install dependencies:
+   pip install -r requirements.txt
+
+4. Configure:
+   cp .env.example .env
+   # Edit .env to add GEMINI_API_KEY and verify model ID
+
+5. Run current skeleton:
+   python main.py
+
+6. Test Phase 1 (Gemini connection):
+   python phase1_test.py
+
+================================================================================
+NEXT STEPS (RECOMMENDED)
+================================================================================
+
+1. Confirm current Gemini Live model ID and free-tier access (Phase 1 test)
+2. Verify hardware details on Pi (audio devices, button, OLED)
+3. Test mic → Gemini → speaker on hardware (Phase 2 test)
+4. Integrate phase-test logic into main.py (state machine)
+5. Implement Phases 6–8 (tools, reliability, integrations)
+
+================================================================================
+SAFETY HIGHLIGHTS
+================================================================================
+
+✓ All writes use atomic temp-file replacement (no corruption)
+✓ Malformed JSON files raise error (safe-fail, do not silently overwrite)
+✓ API key stored only in untracked .env
+✓ Audio not logged; only RMS values and state changes
+✓ Confirmed facts only; user approval required before saving
+✓ Facts sent to Gemini only if explicitly approved for sharing
+
+================================================================================
