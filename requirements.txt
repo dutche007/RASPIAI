@@ -3,3 +3,7 @@
 python-dotenv>=1.0.0
 google-genai>=1.0.0
 requests>=2.31.0
+
+# BLE Server for Raspberry Pi (Phase 3)
+bleak>=0.21.0
+
