@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Buddy Companion</string>
+    <string name="app_description">Control your Pocketbot assistant via Bluetooth</string>
+
+    <!-- Main Screen -->
+    <string name="title_main">Buddy Companion</string>
+    <string name="status_disconnected">Disconnected</string>
+    <string name="status_scanning">Scanning...</string>
+    <string name="status_connecting">Connecting...</string>
+    <string name="status_connected">Connected to Pocketbot</string>
+    <string name="status_error">Connection Error</string>
+
+    <!-- Buttons -->
+    <string name="btn_scan">Scan</string>
+    <string name="btn_stop_scan">Stop Scan</string>
+    <string name="btn_connect">Connect</string>
+    <string name="btn_disconnect">Disconnect</string>
+
+    <!-- Device List -->
+    <string name="label_discovered_devices">Discovered Devices</string>
+    <string name="label_no_devices">No devices found</string>
+    <string name="label_rssi">Signal: %d dBm</string>
+
+    <!-- Status Section -->
+    <string name="label_connected_device">Connected Device</string>
+    <string name="label_signal_strength">Signal Strength</string>
+    <string name="label_last_command">Last Command</string>
+    <string name="label_last_response">Last Response</string>
+
+    <!-- Diagnostic Log -->
+    <string name="label_diagnostic_log">Diagnostic Log</string>
+    <string name="btn_clear_log">Clear Log</string>
+
+    <!-- Error Messages -->
+    <string name="error_bluetooth_not_enabled">Bluetooth is not enabled. Please enable it.</string>
+    <string name="error_permission_denied">Permission denied. BLE scanning requires location permission.</string>
+    <string name="error_device_not_found">Pocketbot device not found. Ensure the Pi is running.</string>
+    <string name="error_connection_failed">Connection failed. Please try again.</string>
+    <string name="error_service_not_found">Pocketbot BLE service not found.</string>
+</resources>

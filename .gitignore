@@ -26,3 +26,26 @@ logs/
 
 # Test artifacts
 phase5_test.zip
+
+# Android / Gradle (Buddy Companion)
+buddy-companion/build/
+buddy-companion/.gradle/
+buddy-companion/.idea/
+buddy-companion/*.iml
+buddy-companion/local.properties
+buddy-companion/*/build/
+buddy-companion/*.apk
+buddy-companion/gradle-wrapper.jar
+*.aab
+.gradle/
+.idea/
+*.jks
+
+# Kotlin / Java
+out/
+*.class
+*.jar
+*.exe
+
+# Signing
+signing.properties

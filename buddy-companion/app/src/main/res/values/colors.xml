@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material Design 3 Dark Theme -->
+    <color name="md_theme_dark_primary">#B3E5FC</color>
+    <color name="md_theme_dark_onPrimary">#003D82</color>
+    <color name="md_theme_dark_primaryContainer">#00569E</color>
+    <color name="md_theme_dark_onPrimaryContainer">#E3F2FD</color>
+    <color name="md_theme_dark_secondary">#80DEEA</color>
+    <color name="md_theme_dark_onSecondary">#003D45</color>
+    <color name="md_theme_dark_secondaryContainer">#004F5C</color>
+    <color name="md_theme_dark_onSecondaryContainer">#B2EBFF</color>
+    <color name="md_theme_dark_tertiary">#A6D3FF</color>
+    <color name="md_theme_dark_onTertiary">#00305E</color>
+    <color name="md_theme_dark_tertiaryContainer">#00457A</color>
+    <color name="md_theme_dark_onTertiaryContainer">#D2E4FF</color>
+    <color name="md_theme_dark_error">#FFB4AB</color>
+    <color name="md_theme_dark_onError">#690005</color>
+    <color name="md_theme_dark_errorContainer">#93000D</color>
+    <color name="md_theme_dark_onErrorContainer">#FFB4AB</color>
+    <color name="md_theme_dark_background">#0A0E27</color>
+    <color name="md_theme_dark_onBackground">#E3E2E6</color>
+    <color name="md_theme_dark_surface">#0A0E27</color>
+    <color name="md_theme_dark_onSurface">#E3E2E6</color>
+    <color name="md_theme_dark_surfaceVariant">#47474E</color>
+    <color name="md_theme_dark_onSurfaceVariant">#C9C7CF</color>
+    <color name="md_theme_dark_outline">#938FA9</color>
+    <color name="md_theme_dark_outlineVariant">#47474E</color>
+    <color name="md_theme_dark_scrim">#000000</color>
+
+    <!-- Status Colors -->
+    <color name="status_disconnected">#9E9E9E</color>
+    <color name="status_connected">#4CAF50</color>
+    <color name="status_connecting">#FFC107</color>
+    <color name="status_error">#F44336</color>
+
+    <!-- Button Colors -->
+    <color name="button_enabled">#B3E5FC</color>
+    <color name="button_disabled">#616161</color>
+</resources>

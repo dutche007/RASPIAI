@@ -1,0 +1,163 @@
+{
+  "folders": [
+    {
+      "path": ".",
+      "name": "Pocketbot (Pi Zero 2 W)"
+    },
+    {
+      "path": "buddy-companion",
+      "name": "Buddy Companion (Android S22)"
+    },
+    {
+      "path": "documentation",
+      "name": "Shared Documentation"
+    }
+  ],
+  "settings": {
+    "editor.formatOnSave": true,
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "[kotlin]": {
+      "editor.defaultFormatter": "fwcd.kotlin-language"
+    },
+    "[java]": {
+      "editor.defaultFormatter": "redhat.java"
+    },
+    "[python]": {
+      "editor.defaultFormatter": "ms-python.python"
+    },
+    "[markdown]": {
+      "editor.formatOnSave": false
+    },
+    "files.exclude": {
+      "**/__pycache__": true,
+      "**/node_modules": true,
+      "**/.gradle": true,
+      "**/.idea": true,
+      "**/build": true,
+      "**/.DS_Store": true
+    },
+    "search.exclude": {
+      "**/build": true,
+      "**/.gradle": true,
+      "**/node_modules": true,
+      "**/__pycache__": true
+    }
+  },
+  "extensions": {
+    "recommendations": [
+      "ms-python.python",
+      "ms-python.vscode-pylance",
+      "redhat.java",
+      "fwcd.kotlin-language",
+      "gradle.gradle-for-java",
+      "google.android-ndk-manager",
+      "streetsidesoftware.code-spell-checker",
+      "eamodio.gitlens",
+      "mhutchie.git-graph"
+    ]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Python: Run Phase 1 Test (Pi)",
+        "type": "shell",
+        "command": "python",
+        "args": ["phase1_test.py"],
+        "group": {
+          "kind": "build",
+          "isDefault": false
+        },
+        "presentation": {
+          "reveal": "always"
+        },
+        "cwd": "${workspaceFolder}"
+      },
+      {
+        "label": "Python: Run Phase 5 Test (Pi)",
+        "type": "shell",
+        "command": "python",
+        "args": ["phase5_test.py"],
+        "group": {
+          "kind": "build",
+          "isDefault": false
+        },
+        "presentation": {
+          "reveal": "always"
+        },
+        "cwd": "${workspaceFolder}"
+      },
+      {
+        "label": "Gradle: Build Android APK (Buddy)",
+        "type": "shell",
+        "command": "./gradlew",
+        "args": ["build"],
+        "group": {
+          "kind": "build",
+          "isDefault": true
+        },
+        "presentation": {
+          "reveal": "always"
+        },
+        "cwd": "${workspaceFolder}/buddy-companion",
+        "isBackground": false
+      },
+      {
+        "label": "Gradle: Build and Install APK to S22 (Buddy)",
+        "type": "shell",
+        "command": "./gradlew",
+        "args": ["installDebug"],
+        "group": {
+          "kind": "build",
+          "isDefault": false
+        },
+        "presentation": {
+          "reveal": "always"
+        },
+        "cwd": "${workspaceFolder}/buddy-companion",
+        "isBackground": false
+      },
+      {
+        "label": "ADB: Check Connected Devices",
+        "type": "shell",
+        "command": "adb",
+        "args": ["devices"],
+        "group": {
+          "kind": "test",
+          "isDefault": false
+        },
+        "presentation": {
+          "reveal": "always"
+        }
+      },
+      {
+        "label": "ADB: View Android Logcat",
+        "type": "shell",
+        "command": "adb",
+        "args": ["logcat"],
+        "group": {
+          "kind": "test",
+          "isDefault": false
+        },
+        "presentation": {
+          "reveal": "always"
+        },
+        "isBackground": true
+      }
+    ]
+  },
+  "launch": {
+    "version": "0.2.0",
+    "configurations": [
+      {
+        "name": "Python: Pocketbot Phase 5",
+        "type": "python",
+        "request": "launch",
+        "program": "${workspaceFolder}/phase5_test.py",
+        "console": "integratedTerminal",
+        "justMyCode": false,
+        "cwd": "${workspaceFolder}"
+      }
+    ]
+  }
+}
