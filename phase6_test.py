@@ -11,11 +11,16 @@ import struct
 import sys
 sys.path.insert(0, '/home/bob')
 
-from dotenv import load_dotenv
-load_dotenv()
+# Try to load .env, but don't fail if unavailable
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
 
-import google.genai as genai
-from google.genai import types
+# Use old google-generativeai API (phase5_test uses new google.genai)
+import google.generativeai as genai
+from google.generativeai import types
 
 # BLE phone tools bridge
 from tools.ble_phone import BlePhoneToolsBridge

@@ -87,53 +87,54 @@ class BlePhoneToolsBridge:
         """
         Return Gemini tool declarations for BLE phone capabilities.
         These define tools that Gemini can invoke.
+        
+        Returns simplified dict format instead of google.genai types.
         """
-        from google.genai import types
         
         return [
-            types.FunctionDeclaration(
-                name="get_location",
-                description="Get the device's current GPS location (latitude, longitude, accuracy)",
-                parameters=types.Schema(
-                    type=types.Type.OBJECT,
-                    properties={},
-                    required=[]
-                )
-            ),
-            types.FunctionDeclaration(
-                name="get_device_info",
-                description="Get phone device information (model, OS version, etc.)",
-                parameters=types.Schema(
-                    type=types.Type.OBJECT,
-                    properties={},
-                    required=[]
-                )
-            ),
-            types.FunctionDeclaration(
-                name="get_battery_level",
-                description="Get current battery percentage and charging status",
-                parameters=types.Schema(
-                    type=types.Type.OBJECT,
-                    properties={},
-                    required=[]
-                )
-            ),
-            types.FunctionDeclaration(
-                name="get_network_info",
-                description="Get network connectivity info (WiFi, mobile, signal strength)",
-                parameters=types.Schema(
-                    type=types.Type.OBJECT,
-                    properties={},
-                    required=[]
-                )
-            ),
-            types.FunctionDeclaration(
-                name="take_screenshot",
-                description="Capture a screenshot from the phone",
-                parameters=types.Schema(
-                    type=types.Type.OBJECT,
-                    properties={},
-                    required=[]
-                )
-            ),
+            {
+                "name": "get_location",
+                "description": "Get the device's current GPS location (latitude, longitude, accuracy)",
+                "parameters": {
+                    "type": "object",
+                    "properties": {},
+                    "required": []
+                }
+            },
+            {
+                "name": "get_device_info",
+                "description": "Get phone device information (model, OS version, etc.)",
+                "parameters": {
+                    "type": "object",
+                    "properties": {},
+                    "required": []
+                }
+            },
+            {
+                "name": "get_battery_level",
+                "description": "Get current battery percentage and charging status",
+                "parameters": {
+                    "type": "object",
+                    "properties": {},
+                    "required": []
+                }
+            },
+            {
+                "name": "get_network_info",
+                "description": "Get network connectivity info (WiFi, mobile, signal strength)",
+                "parameters": {
+                    "type": "object",
+                    "properties": {},
+                    "required": []
+                }
+            },
+            {
+                "name": "take_screenshot",
+                "description": "Capture a screenshot from the phone",
+                "parameters": {
+                    "type": "object",
+                    "properties": {},
+                    "required": []
+                }
+            },
         ]
