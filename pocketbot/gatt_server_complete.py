@@ -151,6 +151,7 @@ class Application(dbus.service.Object):
     @dbus.service.method(DBUS_OM_IFACE, out_signature='a{oa{sa{sv}}}')
     def GetManagedObjects(self):
         """Return all managed objects"""
+        logger.info(f'✓ BlueZ called GetManagedObjects() on GATT application')
         response = {}
         
         for service in self.services:
@@ -161,6 +162,7 @@ class Application(dbus.service.Object):
                 char_props = char.get_properties()
                 response[dbus.ObjectPath(char.path)] = char_props
         
+        logger.info(f'  Returning {len(response)} objects to BlueZ')
         return response
 
 
@@ -225,92 +227,27 @@ class PocketbotBleServer:
         logger.info("")
         
         try:
+            # CRITICAL FIX: Set up D-Bus main loop BEFORE creating/registering objects
+            # D-Bus needs an active event loop to process method calls like GetManagedObjects()
+            logger.info("Step 0: Initializing D-Bus main loop...")
             dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
-            self.bus = dbus.SystemBus()
-            
-            logger.info("Step 1: Finding Bluetooth adapter...")
-            bluez_obj = self.bus.get_object(BLUEZ_SERVICE_NAME, '/')
-            om = dbus.Interface(bluez_obj, DBUS_OM_IFACE)
-            
-            objects = om.GetManagedObjects()
-            adapter_path = None
-            
-            for path in objects.keys():
-                adapter = objects[path]
-                if GATT_ADAPTER_IFACE in adapter:
-                    adapter_path = path
-                    break
-            
-            if not adapter_path:
-                logger.error("No Bluetooth adapter found")
-                sys.exit(1)
-            
-            self.adapter_path = adapter_path
-            logger.info(f"  Found: {adapter_path}")
-            
-            logger.info("")
-            logger.info("Step 2: Creating GATT application...")
-            self.app = Application(self.bus)
-            logger.info(f"  Application: {self.app.get_path()}")
-            logger.info(f"  Service: {SERVICE_UUID}")
-            logger.info(f"  Characteristics:")
-            
-            adapter = self.bus.get_object(BLUEZ_SERVICE_NAME, adapter_path)
-            gatt_mgr = dbus.Interface(adapter, GATT_MANAGER_IFACE)
-            
-            logger.info("")
-            logger.info("Step 3: Registering GATT service...")
-            try:
-                gatt_mgr.RegisterApplication(self.app.get_path(), {},
-                                             reply_handler=self._on_gatt_success,
-                                             error_handler=self._on_gatt_error)
-                logger.info("  GATT Registration initiated...")
-            except Exception as e:
-                logger.error(f"GATT Registration failed: {e}")
-                sys.exit(1)
-            
-            logger.info("")
-            logger.info("Step 4: Creating advertisement...")
-            self.advertisement = Advertisement(self.bus, 0)
-            logger.info(f"  Advertisement: {self.advertisement.get_path()}")
-            logger.info(f"  Local Name: Pocketbot")
-            logger.info(f"  Service UUID: {SERVICE_UUID}")
-            
-            ad_mgr = dbus.Interface(adapter, AD_MANAGER_IFACE)
-            
-            logger.info("")
-            logger.info("Step 5: Registering advertisement...")
-            try:
-                ad_mgr.RegisterAdvertisement(self.advertisement.get_path(), {},
-                                            reply_handler=self._on_ad_success,
-                                            error_handler=self._on_ad_error)
-                logger.info("  Advertisement Registration initiated...")
-            except Exception as e:
-                logger.error(f"Advertisement Registration failed: {e}")
-                sys.exit(1)
-            
-            logger.info("")
-            logger.info("Step 6: Setting adapter properties...")
-            props = dbus.Interface(adapter, DBUS_PROP_IFACE)
-            props.Set(GATT_ADAPTER_IFACE, 'Powered', dbus.Boolean(True))
-            props.Set(GATT_ADAPTER_IFACE, 'Discoverable', dbus.Boolean(True))
-            props.Set(GATT_ADAPTER_IFACE, 'DiscoverableTimeout', dbus.UInt32(0))
-            logger.info("  Adapter properties set")
-            
-            logger.info("")
-            logger.info("✅ BLE Server Started Successfully!")
-            logger.info(f"   Service UUID: {SERVICE_UUID}")
-            logger.info(f"   Local Name: Pocketbot")
-            logger.info(f"   Advertisement: Active")
-            logger.info(f"   GATT Service: Registered")
-            logger.info("")
-            logger.info("Ready for Buddy Companion discovery...")
-            logger.info("")
-            logger.info("Press Ctrl+C to stop")
-            logger.info("")
-            
             self.mainloop = GLib.MainLoop()
+            logger.info("  Main loop initialized")
             
+            # Schedule the actual setup to run within the main loop
+            def run_setup():
+                try:
+                    self._run_setup()
+                except Exception as e:
+                    logger.error(f"Setup failed: {e}")
+                    import traceback
+                    traceback.print_exc()
+                    self.mainloop.quit()
+                    sys.exit(1)
+            
+            GLib.idle_add(run_setup)
+            
+            # Set up signal handlers before running loop
             def signal_handler(sig, frame):
                 logger.info("\nShutting down...")
                 self.mainloop.quit()
@@ -318,6 +255,8 @@ class PocketbotBleServer:
             signal.signal(signal.SIGINT, signal_handler)
             signal.signal(signal.SIGTERM, signal_handler)
             
+            logger.info("Step 1: Starting D-Bus main loop...")
+            logger.info("")
             self.mainloop.run()
             
         except Exception as e:
@@ -325,6 +264,174 @@ class PocketbotBleServer:
             import traceback
             traceback.print_exc()
             sys.exit(1)
+    
+    def _run_setup(self):
+        """Setup code that runs in the D-Bus main loop"""
+        logger.info("Step 2: Finding Bluetooth adapter...")
+        self.bus = dbus.SystemBus()
+        bluez_obj = self.bus.get_object(BLUEZ_SERVICE_NAME, '/')
+        om = dbus.Interface(bluez_obj, DBUS_OM_IFACE)
+        
+        objects = om.GetManagedObjects()
+        adapter_path = None
+        
+        for path in objects.keys():
+            adapter = objects[path]
+            if GATT_ADAPTER_IFACE in adapter:
+                adapter_path = path
+                break
+        
+        if not adapter_path:
+            logger.error("No Bluetooth adapter found")
+            sys.exit(1)
+        
+        self.adapter_path = adapter_path
+        logger.info(f"  Found: {adapter_path}")
+        
+        logger.info("")
+        logger.info("Step 3: Creating GATT application...")
+        self.app = Application(self.bus)
+        logger.info(f"  Application: {self.app.get_path()}")
+        logger.info(f"  Service: {SERVICE_UUID}")
+        logger.info(f"  Characteristics:")
+        
+        adapter = self.bus.get_object(BLUEZ_SERVICE_NAME, adapter_path)
+        gatt_mgr = dbus.Interface(adapter, GATT_MANAGER_IFACE)
+        
+        logger.info("")
+        logger.info("Step 4: Registering GATT service...")
+        try:
+            gatt_mgr.RegisterApplication(self.app.get_path(), {},
+                                         reply_handler=self._on_gatt_success,
+                                         error_handler=self._on_gatt_error)
+            logger.info("  GATT Registration initiated...")
+        except Exception as e:
+            logger.error(f"GATT Registration failed: {e}")
+            sys.exit(1)
+        
+        logger.info("")
+        logger.info("Step 5: Creating advertisement...")
+        self.advertisement = Advertisement(self.bus, 0)
+        logger.info(f"  Advertisement: {self.advertisement.get_path()}")
+        logger.info(f"  Local Name: Pocketbot")
+        logger.info(f"  Service UUID: {SERVICE_UUID}")
+        
+        ad_mgr = dbus.Interface(adapter, AD_MANAGER_IFACE)
+        
+        logger.info("")
+        logger.info("Step 6: Registering advertisement...")
+        try:
+            ad_mgr.RegisterAdvertisement(self.advertisement.get_path(), {},
+                                        reply_handler=self._on_ad_success,
+                                        error_handler=self._on_ad_error)
+            logger.info("  Advertisement Registration initiated...")
+        except Exception as e:
+            logger.error(f"Advertisement Registration failed: {e}")
+            sys.exit(1)
+        
+        logger.info("")
+        logger.info("Step 7: Setting adapter properties...")
+        props = dbus.Interface(adapter, DBUS_PROP_IFACE)
+        props.Set(GATT_ADAPTER_IFACE, 'Powered', dbus.Boolean(True))
+        props.Set(GATT_ADAPTER_IFACE, 'Discoverable', dbus.Boolean(True))
+        props.Set(GATT_ADAPTER_IFACE, 'DiscoverableTimeout', dbus.UInt32(0))
+        logger.info("  Adapter properties set")
+        
+        logger.info("")
+        logger.info("✅ BLE Server Started Successfully!")
+        logger.info(f"   Service UUID: {SERVICE_UUID}")
+        logger.info(f"   Local Name: Pocketbot")
+        logger.info(f"   Advertisement: Active")
+        logger.info(f"   GATT Service: Registered")
+        logger.info("")
+        logger.info("Ready for Buddy Companion discovery...")
+        logger.info("")
+        logger.info("Press Ctrl+C to stop")
+        logger.info("")
+    
+    def _run_setup(self):
+        """Setup code that runs in the D-Bus main loop"""
+        logger.info("Step 2: Finding Bluetooth adapter...")
+        self.bus = dbus.SystemBus()
+        bluez_obj = self.bus.get_object(BLUEZ_SERVICE_NAME, '/')
+        om = dbus.Interface(bluez_obj, DBUS_OM_IFACE)
+        
+        objects = om.GetManagedObjects()
+        adapter_path = None
+        
+        for path in objects.keys():
+            adapter = objects[path]
+            if GATT_ADAPTER_IFACE in adapter:
+                adapter_path = path
+                break
+        
+        if not adapter_path:
+            logger.error("No Bluetooth adapter found")
+            sys.exit(1)
+        
+        self.adapter_path = adapter_path
+        logger.info(f"  Found: {adapter_path}")
+        
+        logger.info("")
+        logger.info("Step 3: Creating GATT application...")
+        self.app = Application(self.bus)
+        logger.info(f"  Application: {self.app.get_path()}")
+        logger.info(f"  Service: {SERVICE_UUID}")
+        logger.info(f"  Characteristics:")
+        
+        adapter = self.bus.get_object(BLUEZ_SERVICE_NAME, adapter_path)
+        gatt_mgr = dbus.Interface(adapter, GATT_MANAGER_IFACE)
+        
+        logger.info("")
+        logger.info("Step 4: Registering GATT service...")
+        try:
+            gatt_mgr.RegisterApplication(self.app.get_path(), {},
+                                         reply_handler=self._on_gatt_success,
+                                         error_handler=self._on_gatt_error)
+            logger.info("  GATT Registration initiated...")
+        except Exception as e:
+            logger.error(f"GATT Registration failed: {e}")
+            sys.exit(1)
+        
+        logger.info("")
+        logger.info("Step 5: Creating advertisement...")
+        self.advertisement = Advertisement(self.bus, 0)
+        logger.info(f"  Advertisement: {self.advertisement.get_path()}")
+        logger.info(f"  Local Name: Pocketbot")
+        logger.info(f"  Service UUID: {SERVICE_UUID}")
+        
+        ad_mgr = dbus.Interface(adapter, AD_MANAGER_IFACE)
+        
+        logger.info("")
+        logger.info("Step 6: Registering advertisement...")
+        try:
+            ad_mgr.RegisterAdvertisement(self.advertisement.get_path(), {},
+                                        reply_handler=self._on_ad_success,
+                                        error_handler=self._on_ad_error)
+            logger.info("  Advertisement Registration initiated...")
+        except Exception as e:
+            logger.error(f"Advertisement Registration failed: {e}")
+            sys.exit(1)
+        
+        logger.info("")
+        logger.info("Step 7: Setting adapter properties...")
+        props = dbus.Interface(adapter, DBUS_PROP_IFACE)
+        props.Set(GATT_ADAPTER_IFACE, 'Powered', dbus.Boolean(True))
+        props.Set(GATT_ADAPTER_IFACE, 'Discoverable', dbus.Boolean(True))
+        props.Set(GATT_ADAPTER_IFACE, 'DiscoverableTimeout', dbus.UInt32(0))
+        logger.info("  Adapter properties set")
+        
+        logger.info("")
+        logger.info("✅ BLE Server Started Successfully!")
+        logger.info(f"   Service UUID: {SERVICE_UUID}")
+        logger.info(f"   Local Name: Pocketbot")
+        logger.info(f"   Advertisement: Active")
+        logger.info(f"   GATT Service: Registered")
+        logger.info("")
+        logger.info("Ready for Buddy Companion discovery...")
+        logger.info("")
+        logger.info("Press Ctrl+C to stop")
+        logger.info("")
     
     def _on_gatt_success(self):
         logger.info("✅ GATT Application Registered!")

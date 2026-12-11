@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""
+Pocketbot BLE GATT Server - FIXED Implementation
+
+Properly exports D-Bus service name before registering with BlueZ.
+"""
+
+import os
+import sys
+import time
+import logging
+import dbus
+import dbus.service
+import dbus.mainloop.glib
+from gi.repository import GLib
+import signal
+
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - [%(levelname)s] %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+BLUEZ_SERVICE_NAME = 'org.bluez'
+GATT_MANAGER_IFACE = 'org.bluez.GattManager1'
+AD_MANAGER_IFACE = 'org.bluez.LEAdvertisingManager1'
+GATT_ADAPTER_IFACE = 'org.bluez.Adapter1'
+AD_IFACE = 'org.bluez.LEAdvertisement1'
+DBUS_PROP_IFACE = 'org.freedesktop.DBus.Properties'
+DBUS_OM_IFACE = 'org.freedesktop.DBus.ObjectManager'
+
+# **KEY FIX**: Application D-Bus service name
+POCKETBOT_SERVICE_NAME = 'org.pocketbot'
+
+SERVICE_UUID = '0000b000-0000-1000-8000-00805f9b34fb'
+CHAR_B001_UUID = '0000b001-0000-1000-8000-00805f9b34fb'
+CHAR_B002_UUID = '0000b002-0000-1000-8000-00805f9b34fb'
+CHAR_B003_UUID = '0000b003-0000-1000-8000-00805f9b34fb'
+
+
+class GattCharacteristic(dbus.service.Object):
+    """GATT Characteristic"""
+    
+    def __init__(self, bus, index, uuid, flags, service_path):
+        self.path = service_path + '/char{}'.format(index)
+        self.bus = bus
+        self.uuid = uuid
+        self.flags = flags
+        self.notifying = False
+        self.value = []
+        
+        dbus.service.Object.__init__(self, bus, self.path)
+    
+    def get_properties(self):
+        return {
+            'org.bluez.GattCharacteristic1': {
+                'UUID': dbus.String(self.uuid),
+                'Service': dbus.ObjectPath(self.path.rsplit('/', 1)[0]),
+                'Flags': dbus.Array(self.flags, signature='s'),
+                'Notifying': dbus.Boolean(self.notifying),
+                'Value': dbus.Array(self.value, signature='y'),
+            }
+        }
+    
+    @dbus.service.method('org.bluez.GattCharacteristic1',
+                         in_signature='a{sv}', out_signature='ay')
+    def ReadValue(self, options):
+        logger.info(f'ReadValue on {self.path}')
+        return self.value
+    
+    @dbus.service.method('org.bluez.GattCharacteristic1',
+                         in_signature='aya{sv}', out_signature='')
+    def WriteValue(self, value, options):
+        logger.info(f'WriteValue on {self.path}: {bytes(value)}')
+        self.value = value
+    
+    @dbus.service.method('org.bluez.GattCharacteristic1',
+                         in_signature='', out_signature='')
+    def StartNotify(self):
+        logger.info(f'StartNotify on {self.path}')
+        self.notifying = True
+    
+    @dbus.service.method('org.bluez.GattCharacteristic1',
+                         in_signature='', out_signature='')
+    def StopNotify(self):
+        logger.info(f'StopNotify on {self.path}')
+        self.notifying = False
+
+
+class GattService(dbus.service.Object):
+    """GATT Service"""
+    
+    def __init__(self, bus, index, uuid, primary=True):
+        self.path = '/org/pocketbot/service{}'.format(index)
+        self.bus = bus
+        self.uuid = uuid
+        self.primary = primary
+        self.characteristics = []
+        
+        dbus.service.Object.__init__(self, bus, self.path)
+        self.add_characteristics()
+    
+    def add_characteristics(self):
+        char1 = GattCharacteristic(self.bus, 1, CHAR_B001_UUID,
+                                   ['read', 'notify'], self.path)
+        self.characteristics.append(char1)
+        logger.info(f'  - B001: Read/Notify')
+        
+        char2 = GattCharacteristic(self.bus, 2, CHAR_B002_UUID,
+                                   ['write', 'write-without-response'], self.path)
+        self.characteristics.append(char2)
+        logger.info(f'  - B002: Write/Write Without Response')
+        
+        char3 = GattCharacteristic(self.bus, 3, CHAR_B003_UUID,
+                                   ['notify'], self.path)
+        self.characteristics.append(char3)
+        logger.info(f'  - B003: Notify')
+    
+    def get_properties(self):
+        return {
+            'org.bluez.GattService1': {
+                'UUID': dbus.String(self.uuid),
+                'Primary': dbus.Boolean(self.primary),
+                'Characteristics': dbus.Array(
+                    [dbus.ObjectPath(c.path) for c in self.characteristics],
+                    signature='o'),
+            }
+        }
+
+
+class Application(dbus.service.Object):
+    """BlueZ GATT Application with ObjectManager"""
+    
+    def __init__(self, bus):
+        self.path = '/org/pocketbot'
+        self.services = []
+        dbus.service.Object.__init__(self, bus, self.path)
+        self.bus = bus
+        
+        self.add_service(0, SERVICE_UUID, True)
+    
+    def add_service(self, index, uuid, primary):
+        service = GattService(self.bus, index, uuid, primary)
+        self.services.append(service)
+        return service
+    
+    def get_path(self):
+        return dbus.ObjectPath(self.path)
+    
+    @dbus.service.method(DBUS_OM_IFACE, out_signature='a{oa{sa{sv}}}')
+    def GetManagedObjects(self):
+        """Return all managed objects - BlueZ calls this to discover services"""
+        response = {}
+        
+        for service in self.services:
+            service_props = service.get_properties()
+            response[dbus.ObjectPath(service.path)] = service_props
+            
+            for char in service.characteristics:
+                char_props = char.get_properties()
+                response[dbus.ObjectPath(char.path)] = char_props
+        
+        logger.debug(f'GetManagedObjects called, returning {len(response)} objects')
+        return response
+
+
+class Advertisement(dbus.service.Object):
+    """BLE Advertisement"""
+    
+    def __init__(self, bus, index):
+        self.path = '/org/pocketbot/advertisement{}'.format(index)
+        self.bus = bus
+        dbus.service.Object.__init__(self, bus, self.path)
+        
+        self.ad_type = 'peripheral'
+        self.discoverable = True
+        self.local_name = 'Pocketbot'
+        self.service_uuids = [SERVICE_UUID]
+        self.include_tx_power = True
+    
+    def get_properties(self):
+        return {
+            AD_IFACE: {
+                'Type': dbus.String(self.ad_type),
+                'ServiceUUIDs': dbus.Array(self.service_uuids, signature='s'),
+                'LocalName': dbus.String(self.local_name),
+                'Discoverable': dbus.Boolean(self.discoverable),
+                'IncludeTxPower': dbus.Boolean(self.include_tx_power),
+            }
+        }
+    
+    def get_path(self):
+        return dbus.ObjectPath(self.path)
+    
+    @dbus.service.method(dbus.PROPERTIES_IFACE,
+                         in_signature='s', out_signature='a{sv}')
+    def GetAll(self, interface):
+        return self.get_properties()[interface]
+    
+    @dbus.service.method(dbus.PROPERTIES_IFACE,
+                         in_signature='ss', out_signature='v')
+    def Get(self, interface, prop):
+        return self.get_properties()[interface][prop]
+    
+    @dbus.service.method(AD_IFACE, in_signature='', out_signature='')
+    def Release(self):
+        logger.info(f'Advertisement Released: {self.path}')
+
+
+class PocketbotBleServer:
+    """BLE Server with GATT and Advertisement"""
+    
+    def __init__(self):
+        self.mainloop = None
+        self.bus = None
+        self.adapter_path = None
+        self.app = None
+        self.advertisement = None
+        self.name_id = None
+    
+    def setup(self):
+        logger.info("╔════════════════════════════════════════════════════════════╗")
+        logger.info("║      POCKETBOT BLE GATT SERVER - FIXED (Service Export)   ║")
+        logger.info("║      GATT Service + Advertisement (Both Required)          ║")
+        logger.info("╚════════════════════════════════════════════════════════════╝")
+        logger.info("")
+        
+        try:
+            dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+            self.bus = dbus.SystemBus()
+            
+            # **KEY FIX**: Request D-Bus service name BEFORE creating objects
+            logger.info("Step 0: Requesting D-Bus service name...")
+            bus_name = dbus.service.BusName(POCKETBOT_SERVICE_NAME, self.bus)
+            logger.info(f"  Requested: {POCKETBOT_SERVICE_NAME}")
+            logger.info(f"  Bus Name acquired successfully")
+            
+            logger.info("")
+            logger.info("Step 1: Finding Bluetooth adapter...")
+            bluez_obj = self.bus.get_object(BLUEZ_SERVICE_NAME, '/')
+            om = dbus.Interface(bluez_obj, DBUS_OM_IFACE)
+            
+            objects = om.GetManagedObjects()
+            adapter_path = None
+            
+            for path in objects.keys():
+                adapter = objects[path]
+                if GATT_ADAPTER_IFACE in adapter:
+                    adapter_path = path
+                    break
+            
+            if not adapter_path:
+                logger.error("No Bluetooth adapter found")
+                sys.exit(1)
+            
+            self.adapter_path = adapter_path
+            logger.info(f"  Found: {adapter_path}")
+            
+            logger.info("")
+            logger.info("Step 2: Creating GATT application...")
+            self.app = Application(self.bus)
+            logger.info(f"  Application: {self.app.get_path()}")
+            logger.info(f"  Service: {SERVICE_UUID}")
+            logger.info(f"  Characteristics:")
+            
+            adapter = self.bus.get_object(BLUEZ_SERVICE_NAME, adapter_path)
+            gatt_mgr = dbus.Interface(adapter, GATT_MANAGER_IFACE)
+            
+            logger.info("")
+            logger.info("Step 3: Registering GATT service...")
+            try:
+                gatt_mgr.RegisterApplication(self.app.get_path(), {},
+                                             reply_handler=self._on_gatt_success,
+                                             error_handler=self._on_gatt_error)
+                logger.info("  GATT Registration initiated...")
+            except Exception as e:
+                logger.error(f"GATT Registration failed: {e}")
+                sys.exit(1)
+            
+            logger.info("")
+            logger.info("Step 4: Creating advertisement...")
+            self.advertisement = Advertisement(self.bus, 0)
+            logger.info(f"  Advertisement: {self.advertisement.get_path()}")
+            logger.info(f"  Local Name: Pocketbot")
+            logger.info(f"  Service UUID: {SERVICE_UUID}")
+            
+            ad_mgr = dbus.Interface(adapter, AD_MANAGER_IFACE)
+            
+            logger.info("")
+            logger.info("Step 5: Registering advertisement...")
+            try:
+                ad_mgr.RegisterAdvertisement(self.advertisement.get_path(), {},
+                                            reply_handler=self._on_ad_success,
+                                            error_handler=self._on_ad_error)
+                logger.info("  Advertisement Registration initiated...")
+            except Exception as e:
+                logger.error(f"Advertisement Registration failed: {e}")
+                sys.exit(1)
+            
+            logger.info("")
+            logger.info("Step 6: Setting adapter properties...")
+            props = dbus.Interface(adapter, DBUS_PROP_IFACE)
+            props.Set(GATT_ADAPTER_IFACE, 'Powered', dbus.Boolean(True))
+            props.Set(GATT_ADAPTER_IFACE, 'Discoverable', dbus.Boolean(True))
+            props.Set(GATT_ADAPTER_IFACE, 'DiscoverableTimeout', dbus.UInt32(0))
+            logger.info("  Adapter properties set")
+            
+            logger.info("")
+            logger.info("SUCCESS: BLE Server Started!")
+            logger.info(f"  Service Name: {POCKETBOT_SERVICE_NAME}")
+            logger.info(f"  Service UUID: {SERVICE_UUID}")
+            logger.info(f"  Local Name: Pocketbot")
+            logger.info(f"  Advertisement: Active")
+            logger.info(f"  GATT Service: Registered")
+            logger.info("")
+            logger.info("Ready for Buddy Companion discovery...")
+            logger.info("Press Ctrl+C to stop")
+            logger.info("")
+            
+            self.mainloop = GLib.MainLoop()
+            
+            def signal_handler(sig, frame):
+                logger.info("\nShutting down...")
+                self.mainloop.quit()
+            
+            signal.signal(signal.SIGINT, signal_handler)
+            signal.signal(signal.SIGTERM, signal_handler)
+            
+            self.mainloop.run()
+            
+        except Exception as e:
+            logger.error(f"Setup failed: {e}")
+            import traceback
+            traceback.print_exc()
+            sys.exit(1)
+    
+    def _on_gatt_success(self):
+        logger.info("✅ GATT Application Registered!")
+    
+    def _on_gatt_error(self, error):
+        logger.error(f"❌ GATT Error: {error}")
+        sys.exit(1)
+    
+    def _on_ad_success(self):
+        logger.info("✅ Advertisement Registered!")
+    
+    def _on_ad_error(self, error):
+        logger.error(f"❌ Advertisement Error: {error}")
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    server = PocketbotBleServer()
+    server.setup()
