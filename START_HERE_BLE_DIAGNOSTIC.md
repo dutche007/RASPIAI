@@ -261,9 +261,28 @@ A: Yes, the fixes are reversible (just restart server or revert file).
 
 ---
 
+## ⚠️ IMPORTANT: Check hcidump First
+
+**Before starting the diagnostic**, verify hcidump is installed:
+
+```bash
+ssh bob@10.235.252.153
+which hcidump
+```
+
+**If you get "not found"**:
+→ Follow [QUICK_FIX_HCIDUMP_MISSING.md](C:/RAS%20AI%20V4/QUICK_FIX_HCIDUMP_MISSING.md)
+- Takes 2 minutes to install
+- Then continue with diagnostic
+
+**If hcidump is found**:
+→ You're ready! Continue with diagnostic.
+
+---
+
 ## 💬 NEXT STEP
 
-**Open one of the files above and start following the procedure**
+**Choose your path above** or **fix hcidump** if needed, then start the procedure.
 
 You'll have your answer in 10 minutes. 🎯
 
