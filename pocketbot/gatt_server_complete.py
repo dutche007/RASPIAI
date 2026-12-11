@@ -26,6 +26,14 @@ try:
 except ImportError:
     GEMINI_AVAILABLE = False
 
+# Import BLE phone tools bridge
+try:
+    from tools.ble_phone import BlePhoneToolsBridge
+    BLE_TOOLS_AVAILABLE = True
+except ImportError:
+    BLE_TOOLS_AVAILABLE = False
+    BlePhoneToolsBridge = None
+
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - [%(levelname)s] %(message)s'
