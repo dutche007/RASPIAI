@@ -30,6 +30,9 @@ class BleManager(private val context: Context) {
 
     private var gatt: BluetoothGatt? = null
     private var isScanning = false
+    
+    // Phase 6: Tool request handler
+    private lateinit var toolRequestHandler: ToolRequestHandler
 
     // UUIDs from BLE_PROTOCOL.md
     companion object {
@@ -63,6 +66,11 @@ class BleManager(private val context: Context) {
 
     private val _rssi = MutableStateFlow(0)
     val rssi: StateFlow<Int> = _rssi
+    
+    // Initialize tool handler
+    init {
+        toolRequestHandler = ToolRequestHandler(context, this)
+    }
 
     fun isBluetoothAvailable(): Boolean {
         return bluetoothAdapter != null && bluetoothAdapter!!.isEnabled
@@ -210,6 +218,34 @@ class BleManager(private val context: Context) {
         _connectionState.value = BleConnectionState.DISCONNECTED
         addLog("❌ Disconnected")
     }
+    
+    /**
+     * Phase 6: Send tool response back to Pi via B001.
+     * Called by ToolRequestHandler after executing a tool.
+     */
+    @SuppressLint("MissingPermission")
+    fun sendToolResponse(responseJson: String) {
+        if (gatt == null) {
+            addLog("❌ Cannot send tool response: not connected")
+            return
+        }
+        
+        val service = gatt!!.getService(POCKETBOT_SERVICE_UUID)
+        val commandChar = service?.getCharacteristic(COMMAND_CHAR_UUID)
+        
+        if (commandChar == null) {
+            addLog("❌ Cannot send tool response: characteristic not found")
+            return
+        }
+        
+        try {
+            commandChar.value = responseJson.toByteArray(Charsets.UTF_8)
+            gatt!!.writeCharacteristic(commandChar)
+            addLog("📤 Tool response sent: ${responseJson.take(50)}...")
+        } catch (e: Exception) {
+            addLog("❌ Error sending tool response: ${e.message}")
+        }
+    }
 
     @SuppressLint("MissingPermission")
     private val gattCallback = object : BluetoothGattCallback() {
@@ -265,6 +301,15 @@ class BleManager(private val context: Context) {
             } else {
                 addLog("⚠️ Command characteristic not found")
             }
+            
+            // Subscribe to Response characteristic (B002) for tool requests
+            val responseChar = service.getCharacteristic(RESPONSE_CHAR_UUID)
+            if (responseChar != null) {
+                subscribeToCharacteristic(gatt, responseChar)
+                addLog("✅ Subscribed to Response characteristic (B002) for tool requests")
+            } else {
+                addLog("⚠️ Response characteristic not found")
+            }
 
             // Subscribe to Event characteristic (B003)
             val eventChar = service.getCharacteristic(EVENT_CHAR_UUID)
@@ -310,6 +355,13 @@ class BleManager(private val context: Context) {
                 COMMAND_CHAR_UUID -> {
                     val data = characteristic.value?.let { String(it, Charsets.UTF_8) } ?: ""
                     addLog("📨 Command received: ${data.take(50)}...")
+                }
+                
+                RESPONSE_CHAR_UUID -> {
+                    // Phase 6: Handle tool requests on B002
+                    val data = characteristic.value?.let { String(it, Charsets.UTF_8) } ?: ""
+                    addLog("🔧 Tool request received: ${data.take(50)}...")
+                    toolRequestHandler.handleToolRequest(data, gatt, characteristic)
                 }
 
                 EVENT_CHAR_UUID -> {

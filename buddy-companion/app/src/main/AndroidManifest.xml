@@ -17,6 +17,9 @@
 
     <!-- Internet (future use) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    
+    <!-- Phase 6: Network state for phone tools -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- BLE Feature Declaration -->
     <uses-feature
