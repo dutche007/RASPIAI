@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Pocketbot BLE GATT Server - Complete Implementation
+Pocketbot BLE GATT Server - Complete Implementation with Gemini Bridge
 
 Registers both:
 1. GATT Service (B000) with characteristics
 2. LEAdvertisement with service UUID
+3. Gemini AI bridge for B002 write/B001 notify
 
-This ensures full BLE discovery and connection support.
+Phone → B002 (write) → Gemini → B001 (notify) → Phone
 """
 
 import os
@@ -18,6 +19,12 @@ import dbus.service
 import dbus.mainloop.glib
 from gi.repository import GLib
 import signal
+
+try:
+    import google.generativeai as genai
+    GEMINI_AVAILABLE = True
+except ImportError:
+    GEMINI_AVAILABLE = False
 
 logging.basicConfig(
     level=logging.INFO,
@@ -38,17 +45,21 @@ CHAR_B001_UUID = '0000b001-0000-1000-8000-00805f9b34fb'
 CHAR_B002_UUID = '0000b002-0000-1000-8000-00805f9b34fb'
 CHAR_B003_UUID = '0000b003-0000-1000-8000-00805f9b34fb'
 
+# Global reference to the GATT server for callbacks
+_gatt_server_instance = None
+
 
 class GattCharacteristic(dbus.service.Object):
     """GATT Characteristic"""
     
-    def __init__(self, bus, index, uuid, flags, service_path):
+    def __init__(self, bus, index, uuid, flags, service_path, write_callback=None):
         self.path = service_path + '/char{}'.format(index)
         self.bus = bus
         self.uuid = uuid
         self.flags = flags
         self.notifying = False
         self.value = []
+        self.write_callback = write_callback  # Callback for write operations
         
         dbus.service.Object.__init__(self, bus, self.path)
     
@@ -90,6 +101,13 @@ class GattCharacteristic(dbus.service.Object):
     def WriteValue(self, value, options):
         logger.info(f'WriteValue on {self.path}: {bytes(value)}')
         self.value = value
+        
+        # Call registered callback if this is a writable characteristic
+        if self.write_callback:
+            try:
+                self.write_callback(bytes(value))
+            except Exception as e:
+                logger.error(f'Error in write callback: {e}')
     
     @dbus.service.method('org.bluez.GattCharacteristic1',
                          in_signature='', out_signature='')
@@ -123,8 +141,10 @@ class GattService(dbus.service.Object):
         self.characteristics.append(char1)
         logger.info(f'  - B001: Read/Notify')
         
+        # B002 is writable - attach write callback if server instance available
         char2 = GattCharacteristic(self.bus, 2, CHAR_B002_UUID,
-                                   ['write', 'write-without-response'], self.path)
+                                   ['write', 'write-without-response'], self.path,
+                                   write_callback=self._on_b002_write if hasattr(self, '_on_b002_write') else None)
         self.characteristics.append(char2)
         logger.info(f'  - B002: Write/Write Without Response')
         
@@ -132,6 +152,11 @@ class GattService(dbus.service.Object):
                                    ['notify'], self.path)
         self.characteristics.append(char3)
         logger.info(f'  - B003: Notify')
+    
+    def _on_b002_write(self, data: bytes):
+        """Callback when phone writes to B002 (write characteristic)"""
+        logger.info(f'📱 Received from phone: {data}')
+        # This will be overridden by Application class
     
     def get_properties(self):
         return {
@@ -169,6 +194,7 @@ class Application(dbus.service.Object):
         self.services = []
         dbus.service.Object.__init__(self, bus, self.path)
         self.bus = bus
+        self.message_callback = None  # Will be set by server
         
         self.add_service(0, SERVICE_UUID, True)
     
@@ -176,6 +202,32 @@ class Application(dbus.service.Object):
         service = GattService(self.bus, index, uuid, primary)
         self.services.append(service)
         return service
+    
+    def set_message_callback(self, callback):
+        """Set callback for when phone sends a message via B002"""
+        self.message_callback = callback
+        # Wire up the callback to B002
+        for service in self.services:
+            for i, char in enumerate(service.characteristics):
+                if i == 1:  # B002 is char index 1
+                    char.write_callback = callback
+                    logger.info(f'✓ Message callback wired to B002')
+    
+    def send_response(self, response_text: str, char_index: int = 0):
+        """Send response back to phone via B001 or B003"""
+        try:
+            if self.services:
+                service = self.services[0]
+                if char_index < len(service.characteristics):
+                    char = service.characteristics[char_index]
+                    # Convert text to bytes and set as value
+                    byte_array = [ord(c) for c in response_text]
+                    char.value = byte_array
+                    logger.info(f'📤 Sent response via B{3+char_index:03d}: {response_text}')
+                    return True
+        except Exception as e:
+            logger.error(f'Error sending response: {e}')
+        return False
     
     def get_path(self):
         return dbus.ObjectPath(self.path)
@@ -250,6 +302,43 @@ class PocketbotBleServer:
         self.adapter_path = None
         self.app = None
         self.advertisement = None
+        self.gemini_client = None
+        self._setup_gemini()
+    
+    def _setup_gemini(self):
+        """Initialize Gemini API if available"""
+        if not GEMINI_AVAILABLE:
+            logger.warning("⚠️ google-generativeai not installed - Gemini integration disabled")
+            return
+        
+        api_key = os.environ.get("GEMINI_API_KEY", "")
+        if not api_key:
+            logger.warning("⚠️ GEMINI_API_KEY not set - Gemini integration disabled")
+            return
+        
+        try:
+            genai.configure(api_key=api_key)
+            self.gemini_client = genai.GenerativeModel(
+                os.environ.get("GEMINI_LIVE_MODEL", "gemini-2.0-flash")
+            )
+            logger.info("✓ Gemini API initialized")
+        except Exception as e:
+            logger.error(f"⚠️ Failed to initialize Gemini: {e}")
+    
+    def process_message_with_gemini(self, user_message: str) -> str:
+        """Process message with Gemini and return response"""
+        if not self.gemini_client:
+            return "Gemini not available"
+        
+        try:
+            logger.info(f"🤖 Calling Gemini with: {user_message}")
+            response = self.gemini_client.generate_content(user_message)
+            result = response.text
+            logger.info(f"🤖 Gemini responded: {result}")
+            return result
+        except Exception as e:
+            logger.error(f"❌ Gemini error: {e}")
+            return f"Error: {str(e)}"
     
     def setup(self):
         logger.info("╔════════════════════════════════════════════════════════════╗")
@@ -327,6 +416,11 @@ class PocketbotBleServer:
         logger.info(f"  Service: {SERVICE_UUID}")
         logger.info(f"  Characteristics:")
         
+        # Wire up message callback to process incoming writes from phone
+        if self.gemini_client:
+            self.app.set_message_callback(self._on_phone_message)
+            logger.info("  ✓ Gemini bridge active - will process phone messages")
+        
         adapter = self.bus.get_object(BLUEZ_SERVICE_NAME, adapter_path)
         gatt_mgr = dbus.Interface(adapter, GATT_MANAGER_IFACE)
         
@@ -380,6 +474,25 @@ class PocketbotBleServer:
         logger.info("")
         logger.info("Press Ctrl+C to stop")
         logger.info("")
+    
+    def _on_phone_message(self, data: bytes):
+        """Callback when phone sends a message via B002"""
+        try:
+            message = data.decode('utf-8').strip()
+            logger.info(f"📱 Phone message: {message}")
+            
+            # Process with Gemini if available
+            if self.gemini_client:
+                response = self.process_message_with_gemini(message)
+                # Send response back via B001
+                if self.app:
+                    self.app.send_response(response, char_index=0)
+                    logger.info(f"📤 Sent response: {response}")
+            else:
+                logger.warning("Gemini not available - ignoring message")
+                
+        except Exception as e:
+            logger.error(f"❌ Error processing phone message: {e}")
     
     def _on_gatt_success(self):
         logger.info("✅ GATT Application Registered!")
