@@ -63,6 +63,22 @@ class GattCharacteristic(dbus.service.Object):
             }
         }
     
+    # Expose Properties interface for D-Bus discovery
+    @dbus.service.method(dbus.PROPERTIES_IFACE,
+                         in_signature='s', out_signature='a{sv}')
+    def GetAll(self, interface):
+        """D-Bus Properties.GetAll() - required for BlueZ discovery"""
+        logger.debug(f'GetAll({interface}) on {self.path}')
+        return self.get_properties().get(interface, {})
+    
+    @dbus.service.method(dbus.PROPERTIES_IFACE,
+                         in_signature='ss', out_signature='v')
+    def Get(self, interface, prop):
+        """D-Bus Properties.Get() - required for BlueZ discovery"""
+        logger.debug(f'Get({interface}, {prop}) on {self.path}')
+        props = self.get_properties().get(interface, {})
+        return props.get(prop)
+    
     @dbus.service.method('org.bluez.GattCharacteristic1',
                          in_signature='a{sv}', out_signature='ay')
     def ReadValue(self, options):
@@ -127,6 +143,22 @@ class GattService(dbus.service.Object):
                     signature='o'),
             }
         }
+    
+    # Expose Properties interface for D-Bus discovery
+    @dbus.service.method(dbus.PROPERTIES_IFACE,
+                         in_signature='s', out_signature='a{sv}')
+    def GetAll(self, interface):
+        """D-Bus Properties.GetAll() - required for BlueZ discovery"""
+        logger.debug(f'GetAll({interface}) on {self.path}')
+        return self.get_properties().get(interface, {})
+    
+    @dbus.service.method(dbus.PROPERTIES_IFACE,
+                         in_signature='ss', out_signature='v')
+    def Get(self, interface, prop):
+        """D-Bus Properties.Get() - required for BlueZ discovery"""
+        logger.debug(f'Get({interface}, {prop}) on {self.path}')
+        props = self.get_properties().get(interface, {})
+        return props.get(prop)
 
 
 class Application(dbus.service.Object):
@@ -269,16 +301,6 @@ class PocketbotBleServer:
         """Setup code that runs in the D-Bus main loop"""
         logger.info("Step 2: Finding Bluetooth adapter...")
         self.bus = dbus.SystemBus()
-        
-        # CRITICAL: Claim a D-Bus service name so BlueZ can discover our GATT application
-        logger.info("Step 2a: Claiming D-Bus service name 'org.pocketbot'...")
-        try:
-            self.bus.request_name('org.pocketbot', dbus.bus.NAME_FLAG_REPLACE_EXISTING)
-            logger.info("  Service name claimed: org.pocketbot")
-        except dbus.exceptions.DBusException as e:
-            logger.error(f"Failed to claim service name: {e}")
-            sys.exit(1)
-        
         bluez_obj = self.bus.get_object(BLUEZ_SERVICE_NAME, '/')
         om = dbus.Interface(bluez_obj, DBUS_OM_IFACE)
         
