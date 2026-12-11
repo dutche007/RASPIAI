@@ -36,4 +36,12 @@
     <!-- Button Colors -->
     <color name="button_enabled">#B3E5FC</color>
     <color name="button_disabled">#616161</color>
+
+    <!-- Theme Colors (for theme.xml) -->
+    <color name="primary">#B3E5FC</color>
+    <color name="primary_dark">#00569E</color>
+    <color name="accent">#80DEEA</color>
+    <color name="background">#0A0E27</color>
+    <color name="text_primary">#E3E2E6</color>
+    <color name="text_secondary">#C9C7CF</color>
 </resources>

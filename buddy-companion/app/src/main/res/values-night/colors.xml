@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material Design 3 Dark Theme Colors -->
+    <color name="primary">@color/md_theme_dark_primary</color>
+    <color name="primary_dark">@color/md_theme_dark_primaryContainer</color>
+    <color name="accent">@color/md_theme_dark_secondary</color>
+    <color name="background">@color/md_theme_dark_background</color>
+    <color name="text_primary">@color/md_theme_dark_onBackground</color>
+    <color name="text_secondary">@color/md_theme_dark_onSurfaceVariant</color>
+</resources>

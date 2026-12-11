@@ -1,7 +1,6 @@
 plugins {
     id("com.android.application") version "8.2.0"
-    kotlin("android") version "1.9.21"
-    kotlin("kapt") version "1.9.21"
+    kotlin("android")
 }
 
 android {
@@ -69,11 +68,11 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.1.2")
 
     // Kotlin
-    implementation("org.jetbrains.kotlin:kotlin-stdlib:1.9.21")
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:1.9.22")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 
-    // Bluetooth
-    implementation("androidx.bluetooth:bluetooth:1.1.1")
+    // Bluetooth (Android system API - built-in)
+    // Note: Android provides Bluetooth APIs via android.bluetooth framework
 
     // Navigation
     implementation("androidx.navigation:navigation-compose:2.7.5")

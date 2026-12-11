@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -189,7 +191,3 @@ fun BuddyCompanionScreen() {
         }
     }
 }
-
-// Lazy column import
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
