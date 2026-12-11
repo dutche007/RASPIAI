@@ -68,6 +68,9 @@ class MainActivity : ComponentActivity() {
 
         if (permissionsNeeded.isNotEmpty()) {
             permissionLauncher.launch(permissionsNeeded.toTypedArray())
+        } else {
+            // All permissions already granted, start scanning immediately
+            bleManager.startScanning()
         }
     }
 }

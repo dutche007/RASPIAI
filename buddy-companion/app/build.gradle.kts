@@ -1,6 +1,6 @@
 plugins {
     id("com.android.application") version "8.2.0"
-    kotlin("android") version "1.9.22"
+    kotlin("android") version "1.9.21"
 }
 
 android {
@@ -44,7 +44,7 @@ android {
     }
 
     composeOptions {
-        kotlinCompilerExtensionVersion = "1.9.22"
+        kotlinCompilerExtensionVersion = "1.5.7"
     }
 
     packaging {
@@ -68,7 +68,7 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.1.2")
 
     // Kotlin
-    implementation("org.jetbrains.kotlin:kotlin-stdlib:1.9.22")
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:1.9.21")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 
     // Bluetooth (Android system API - built-in)
