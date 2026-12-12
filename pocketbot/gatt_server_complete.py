@@ -18,6 +18,7 @@ import dbus
 import dbus.service
 import dbus.mainloop.glib
 from gi.repository import GLib
+from typing import Dict
 import signal
 
 try:
@@ -48,6 +49,11 @@ AD_IFACE = 'org.bluez.LEAdvertisement1'
 DBUS_PROP_IFACE = 'org.freedesktop.DBus.Properties'
 DBUS_OM_IFACE = 'org.freedesktop.DBus.ObjectManager'
 
+# Pocketbot D-Bus service (for control methods)
+POCKETBOT_SERVICE_NAME = 'com.pocketbot.BleServer'
+POCKETBOT_PATH = '/com/pocketbot/BleServer'
+POCKETBOT_IFACE = 'com.pocketbot.BleServer'
+
 SERVICE_UUID = '0000b000-0000-1000-8000-00805f9b34fb'
 CHAR_B001_UUID = '0000b001-0000-1000-8000-00805f9b34fb'
 CHAR_B002_UUID = '0000b002-0000-1000-8000-00805f9b34fb'
@@ -60,6 +66,9 @@ _gatt_server_instance = None
 class GattCharacteristic(dbus.service.Object):
     """GATT Characteristic"""
     
+    # Track subscription state across all characteristics
+    subscriptions = {}  # {path: True/False}
+    
     def __init__(self, bus, index, uuid, flags, service_path, write_callback=None):
         self.path = service_path + '/char{}'.format(index)
         self.bus = bus
@@ -70,6 +79,7 @@ class GattCharacteristic(dbus.service.Object):
         self.write_callback = write_callback  # Callback for write operations
         
         dbus.service.Object.__init__(self, bus, self.path)
+        GattCharacteristic.subscriptions[self.path] = False
     
     def get_properties(self):
         return {
@@ -81,6 +91,12 @@ class GattCharacteristic(dbus.service.Object):
                 'Value': dbus.Array(self.value, signature='y'),
             }
         }
+    
+    # Signal for property changes (required for notifications)
+    @dbus.service.signal(dbus.PROPERTIES_IFACE,
+                         signature='sa{sv}as')
+    def PropertiesChanged(self, interface, changed, invalidated):
+        pass
     
     # Expose Properties interface for D-Bus discovery
     @dbus.service.method(dbus.PROPERTIES_IFACE,
@@ -120,14 +136,43 @@ class GattCharacteristic(dbus.service.Object):
     @dbus.service.method('org.bluez.GattCharacteristic1',
                          in_signature='', out_signature='')
     def StartNotify(self):
-        logger.info(f'StartNotify on {self.path}')
+        logger.info(f'✓ StartNotify on {self.path}')
         self.notifying = True
+        GattCharacteristic.subscriptions[self.path] = True
+        
+        # Log all subscription status
+        for path, subscribed in GattCharacteristic.subscriptions.items():
+            char_name = path.split('char')[-1]
+            status = "✓ subscribed" if subscribed else "✗ not subscribed"
+            logger.debug(f"  B00{char_name}: {status}")
     
     @dbus.service.method('org.bluez.GattCharacteristic1',
                          in_signature='', out_signature='')
     def StopNotify(self):
         logger.info(f'StopNotify on {self.path}')
         self.notifying = False
+        GattCharacteristic.subscriptions[self.path] = False
+    
+    def notify(self, data: bytes):
+        """
+        Send a notification to subscribed clients.
+        Updates the Value property and emits PropertiesChanged signal.
+        """
+        if not self.notifying:
+            logger.warning(f'Notification on {self.path} but notifying={self.notifying}')
+        
+        # Convert bytes to dbus byte array
+        self.value = dbus.Array([dbus.Byte(b) for b in data], signature='y')
+        
+        # Emit PropertiesChanged signal to BlueZ
+        # BlueZ will then send the notification to subscribed clients
+        self.PropertiesChanged(
+            'org.bluez.GattCharacteristic1',
+            {'Value': self.value},
+            []
+        )
+        
+        logger.info(f'Notified {self.path}: {len(data)} bytes')
 
 
 class GattService(dbus.service.Object):
@@ -222,16 +267,17 @@ class Application(dbus.service.Object):
                     logger.info(f'✓ Message callback wired to B002')
     
     def send_response(self, response_text: str, char_index: int = 0):
-        """Send response back to phone via B001 or B003"""
+        """Send response back to phone via B001 or B003 using GATT notification"""
         try:
             if self.services:
                 service = self.services[0]
                 if char_index < len(service.characteristics):
                     char = service.characteristics[char_index]
-                    # Convert text to bytes and set as value
-                    byte_array = [ord(c) for c in response_text]
-                    char.value = byte_array
-                    logger.info(f'📤 Sent response via B{3+char_index:03d}: {response_text}')
+                    # Convert text to bytes
+                    data = response_text.encode('utf-8')
+                    # Send notification using the notify method
+                    char.notify(data)
+                    logger.info(f'📤 Sent via B{3+char_index:03d}: {response_text[:100]}...')
                     return True
         except Exception as e:
             logger.error(f'Error sending response: {e}')
@@ -301,6 +347,73 @@ class Advertisement(dbus.service.Object):
         logger.info(f'Advertisement Released: {self.path}')
 
 
+class PocketbotControlService(dbus.service.Object):
+    """
+    D-Bus control service for Pocketbot BLE server.
+    Exposes methods to send tool requests to the connected phone.
+    """
+    
+    def __init__(self, bus, server_instance):
+        """
+        Args:
+            bus: D-Bus system bus
+            server_instance: Reference to PocketbotBleServer for delegating calls
+        """
+        self.bus = bus
+        self.server = server_instance
+        
+        dbus.service.Object.__init__(self, bus, POCKETBOT_PATH)
+        logger.info(f"✓ D-Bus control service registered at {POCKETBOT_PATH}")
+    
+    @dbus.service.method(POCKETBOT_IFACE,
+                         in_signature='sis', out_signature='b')
+    def SendToolRequest(self, tool_name, request_id, args_json):
+        """
+        Send a tool request to the connected phone via B002 notification.
+        
+        Args:
+            tool_name (str): Name of the tool (e.g., 'get_device_info')
+            request_id (int): Unique request ID for matching responses
+            args_json (str): JSON string of tool arguments
+        
+        Returns:
+            bool: True if request was sent, False if phone not ready
+        """
+        try:
+            # Parse args JSON
+            args = {}
+            if args_json:
+                try:
+                    import json
+                    args = json.loads(args_json)
+                except json.JSONDecodeError as e:
+                    logger.error(f"❌ Invalid args JSON: {e}")
+                    return False
+            
+            # Check if phone is ready
+            if not self.server.is_phone_ready_for_tools():
+                logger.warning(f"❌ Phone not ready for tool requests")
+                return False
+            
+            # Send the request using the server's implementation
+            return self.server.send_tool_request_to_phone(tool_name, request_id, args)
+        
+        except Exception as e:
+            logger.error(f"❌ D-Bus SendToolRequest error: {e}")
+            return False
+    
+    @dbus.service.method(POCKETBOT_IFACE,
+                         in_signature='', out_signature='b')
+    def IsPhoneReady(self):
+        """
+        Check if phone is connected and ready for tool requests.
+        
+        Returns:
+            bool: True if phone subscribed to B002, False otherwise
+        """
+        return self.server.is_phone_ready_for_tools()
+
+
 class PocketbotBleServer:
     """BLE Server with GATT and Advertisement"""
     
@@ -310,6 +423,7 @@ class PocketbotBleServer:
         self.adapter_path = None
         self.app = None
         self.advertisement = None
+        self.control_service = None
         self.gemini_client = None
         self._setup_gemini()
     
@@ -332,6 +446,42 @@ class PocketbotBleServer:
             logger.info("✓ Gemini API initialized")
         except Exception as e:
             logger.error(f"⚠️ Failed to initialize Gemini: {e}")
+    
+    def is_phone_ready_for_tools(self) -> bool:
+        """Check if phone is connected and subscribed to B002 for tool requests"""
+        # Check if B002 (char2) is subscribed
+        if not self.app or not self.app.services:
+            return False
+        
+        service = self.app.services[0]
+        if len(service.characteristics) < 2:
+            return False
+        
+        # B002 is char index 1
+        b002_char = service.characteristics[1]
+        is_b002_subscribed = b002_char.notifying
+        
+        return is_b002_subscribed
+    
+    def wait_for_phone_ready(self, timeout_seconds: int = 30) -> bool:
+        """
+        Wait for phone to connect and subscribe to B002.
+        Returns True if phone is ready, False if timeout.
+        """
+        logger.info(f"\n⏳ Waiting for phone to be ready (up to {timeout_seconds}s)...")
+        
+        start_time = time.time()
+        while time.time() - start_time < timeout_seconds:
+            if self.is_phone_ready_for_tools():
+                logger.info("✅ Phone is ready for tool requests!")
+                return True
+            
+            time.sleep(1)
+            elapsed = int(time.time() - start_time)
+            logger.debug(f"   Waiting... ({elapsed}s)")
+        
+        logger.warning(f"⚠️ Phone not ready after {timeout_seconds} seconds")
+        return False
     
     def process_message_with_gemini(self, user_message: str) -> str:
         """Process message with Gemini and return response"""
@@ -472,12 +622,29 @@ class PocketbotBleServer:
         logger.info("  Adapter properties set")
         
         logger.info("")
+        logger.info("Step 8: Registering D-Bus control service...")
+        try:
+            # Request a service name on the system bus for external callers
+            bus_name = dbus.service.BusName(POCKETBOT_SERVICE_NAME, bus=self.bus)
+            # Register the control service on the system bus
+            self.control_service = PocketbotControlService(self.bus, self)
+            logger.info(f"  Control service registered: {POCKETBOT_SERVICE_NAME}")
+            logger.info(f"  Object path: {POCKETBOT_PATH}")
+            logger.info("  Available methods:")
+            logger.info("    - SendToolRequest(tool_name, request_id, args_json) -> bool")
+            logger.info("    - IsPhoneReady() -> bool")
+        except Exception as e:
+            logger.error(f"⚠️  Control service registration failed: {e}")
+            logger.info("   (Continuing - server will work but manual tool requests unavailable)")
+            # Non-fatal - continue without D-Bus control
+        
+        logger.info("")
         logger.info("✅ BLE Server Started Successfully!")
         logger.info(f"   Service UUID: {SERVICE_UUID}")
         logger.info(f"   Local Name: Pocketbot")
         logger.info(f"   Advertisement: Active")
         logger.info(f"   GATT Service: Registered")
-        logger.info("")
+        logger.info(f"   Control Service: Ready")
         logger.info("Ready for Buddy Companion discovery...")
         logger.info("")
         logger.info("Press Ctrl+C to stop")
@@ -489,7 +656,20 @@ class PocketbotBleServer:
             message = data.decode('utf-8').strip()
             logger.info(f"📱 Phone message: {message}")
             
-            # Process with Gemini if available
+            # Try to parse as JSON (tool request)
+            try:
+                import json
+                msg_obj = json.loads(message)
+                
+                if msg_obj.get('type') == 'tool_request':
+                    # This is a tool request from Phase 6
+                    logger.info(f"🔧 Tool Request: {msg_obj.get('tool')} (ID: {msg_obj.get('id')})")
+                    self._handle_tool_request(msg_obj)
+                    return
+            except json.JSONDecodeError:
+                pass
+            
+            # Not a tool request - process with Gemini if available
             if self.gemini_client:
                 response = self.process_message_with_gemini(message)
                 # Send response back via B001
@@ -501,6 +681,71 @@ class PocketbotBleServer:
                 
         except Exception as e:
             logger.error(f"❌ Error processing phone message: {e}")
+    
+    def _handle_tool_request(self, request_obj: Dict):
+        """Handle a Phase 6 tool request from the phone"""
+        import json
+        
+        tool_name = request_obj.get('tool')
+        request_id = request_obj.get('id')
+        
+        try:
+            # Build response
+            response = {
+                "type": "tool_response",
+                "id": request_id,
+                "tool": tool_name,
+                "result": {
+                    "status": "not_implemented",
+                    "note": "Tool bridge not yet integrated"
+                }
+            }
+            
+            # For now, just log that we received it
+            logger.info(f"✓ Tool request received: {tool_name}")
+            logger.info(f"✓ Would invoke tool handler here")
+            
+            # Send response back via B001
+            if self.app:
+                response_json = json.dumps(response)
+                self.app.send_response(response_json, char_index=0)
+                logger.info(f"📤 Tool response sent: {response_json}")
+        except Exception as e:
+            logger.error(f"❌ Error handling tool request: {e}")
+    
+    def send_tool_request_to_phone(self, tool_name: str, request_id: int = 0, args: Dict = None) -> bool:
+        """
+        Send a tool request to the connected phone via B002 notification.
+        
+        This simulates Gemini asking the phone for data.
+        """
+        try:
+            if args is None:
+                args = {}
+            
+            request = {
+                "type": "tool_request",
+                "id": request_id,
+                "tool": tool_name,
+                "args": args
+            }
+            
+            request_json = json.dumps(request)
+            logger.info(f"🔧 Sending tool request: {tool_name} (ID: {request_id})")
+            logger.info(f"   Request: {request_json}")
+            
+            if self.app:
+                # Send request via B002 (char_index=1)
+                self.app.send_response(request_json, char_index=1)
+                logger.info(f"✓ Tool request sent to phone via B002")
+                return True
+            else:
+                logger.error("Application not ready")
+                return False
+                
+        except Exception as e:
+            logger.error(f"❌ Error sending tool request: {e}")
+            return False
     
     def _on_gatt_success(self):
         logger.info("✅ GATT Application Registered!")
@@ -520,3 +765,59 @@ class PocketbotBleServer:
 if __name__ == '__main__':
     server = PocketbotBleServer()
     server.setup()
+    
+    # Store server instance globally for testing
+    global_server = server
+    
+    logger.info("\n[PHASE 6 TEST MODE]")
+    logger.info("Waiting for phone connection and B002 subscription...")
+    logger.info("(Give time for Buddy Companion app to connect)\n")
+    
+    # Main loop with improved test trigger
+    try:
+        loop = GLib.MainLoop()
+        
+        # Wait for phone in background, then run test
+        def wait_and_test():
+            logger.info("\n" + "="*70)
+            logger.info("PHASE 6: BLE TOOL REQUEST TEST")
+            logger.info("="*70 + "\n")
+            
+            # Wait for phone to be ready
+            if not server.wait_for_phone_ready(timeout_seconds=30):
+                logger.error("❌ Phone never connected. Cannot run test.")
+                logger.info("Please ensure Buddy Companion app is running on Android device.")
+                return False
+            
+            logger.info("\n📱 Phone is connected and ready!")
+            logger.info("Sending test tool requests...\n")
+            
+            tools = [
+                ("get_device_info", 0),
+                ("get_battery_level", 1),
+                ("get_location", 2),
+                ("get_network_info", 3),
+            ]
+            
+            for tool_name, request_id in tools:
+                logger.info(f"\n[{request_id+1}/4] Testing {tool_name}...")
+                server.send_tool_request_to_phone(tool_name, request_id)
+                time.sleep(2)  # Give phone time to respond
+            
+            logger.info("\n" + "="*70)
+            logger.info("TEST SEQUENCE COMPLETE")
+            logger.info("="*70)
+            logger.info("\n📱 Check Buddy Companion app logs for:")
+            logger.info("   - Tool request receipt")
+            logger.info("   - Tool execution")
+            logger.info("   - Response transmission\n")
+            
+            return False  # Don't repeat
+        
+        # Schedule test after minimal delay
+        GLib.timeout_add(500, wait_and_test)
+        
+        loop.run()
+    except KeyboardInterrupt:
+        logger.info("\nShutting down...")
+        sys.exit(0)

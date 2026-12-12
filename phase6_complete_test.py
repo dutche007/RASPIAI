@@ -82,6 +82,8 @@ class Phase6ToolTester:
         result = TestResult(
             tool_name=tool_name,
             request_id=self._get_request_id(tool_name),
+            request_sent=False,
+            response_received=False,
         )
         
         try:
